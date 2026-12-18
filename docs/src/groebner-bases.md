@@ -36,6 +36,7 @@ well as a signature based algorithm to compute Gröbner bases.
         la_option::Int=2,
         eliminate::Int=0,
         intersect::Bool=true,
+        elim_drl::Int=2,
         complete_reduction::Bool=true,
         info_level::Int=0
         )
@@ -64,6 +65,7 @@ for this call:
         I::Ideal{T} where T <: MPolyRingElem,
         eliminate::Int;
         intersect::Bool=true,
+        elim_drl::Int=2,
         initial_hts::Int=17,
         nr_thrds::Int=1,
         max_nr_pairs::Int=0,

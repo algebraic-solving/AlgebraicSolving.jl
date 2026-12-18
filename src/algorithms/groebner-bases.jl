@@ -16,7 +16,8 @@ At the moment the underlying algorithm is based on variants of Faugère's F4 Alg
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
 - `eliminate::Int=0`: size of first block of variables to be eliminated.
-- `intersect::Bool=true`: compute the `eliminate`-th elimination ideal.
+- `intersect::Bool=true`: compute the `eliminate`-th elimination ideal; if `false`, return the full Gröbner basis w.r.t. the elimination order.
+- `elim_drl::Int=2`: when eliminating, compute a Gröbner basis w.r.t. the degree reverse lexicographical monomial ordering first: never (`0`), always (`1`), heuristic choice (`2`, default), only applicable when working over the rationals.
 - `initial_hts::Int=17`: initial hash table size `log_2`.
 - `nr_thrds::Int=1`: number of threads for parallel linear algebra.
 - `max_nr_pairs::Int=0`: maximal number of pairs per matrix, only bounded by minimal degree if `0`.
@@ -46,6 +47,7 @@ function eliminate(
         I::Ideal{T} where T <: MPolyRingElem,
         eliminate::Int;
         intersect::Bool=true,
+        elim_drl::Int=2,
         initial_hts::Int=17,
         nr_thrds::Int=1,
         max_nr_pairs::Int=0,
@@ -62,6 +64,7 @@ function eliminate(
         return groebner_basis(I, initial_hts=initial_hts,nr_thrds=nr_thrds,
                               max_nr_pairs=max_nr_pairs, la_option=la_option,
                               eliminate=eliminate, intersect=intersect,
+                              elim_drl=elim_drl,
                               complete_reduction=complete_reduction,
                               normalize = normalize,
                               truncate_lifting = truncate_lifting,
@@ -85,7 +88,8 @@ At the moment the underlying algorithm is based on variants of Faugère's F4 Alg
 - `max_nr_pairs::Int=0`: maximal number of pairs per matrix, only bounded by minimal degree if `0`.
 - `la_option::Int=2`: linear algebra option: exact sparse-dense (`1`), exact sparse (`2`, default), probabilistic sparse-dense (`42`), probabilistic sparse(`44`).
 - `eliminate::Int=0`: size of first block of variables to be eliminated.
-- `intersect::Bool=true`: compute the `eliminate`-th elimination ideal.
+- `intersect::Bool=true`: compute the `eliminate`-th elimination ideal; if `false`, return the full Gröbner basis w.r.t. the elimination order.
+- `elim_drl::Int=2`: when eliminating, compute a Gröbner basis w.r.t. the degree reverse lexicographical monomial ordering first: never (`0`), always (`1`), heuristic choice (`2`, default), only applicable when working over the rationals.
 - `complete_reduction::Bool=true`: compute a reduced Gröbner basis for `I`.
 - `normalize::Bool=false`: normalize generators of Gröbner basis for `I`, only applicable when working over the rationals.
 - `truncate_lifting::Int=0`: truncates the lifting process to given number of elements, only applicable when working over the rationals.
@@ -122,6 +126,7 @@ function groebner_basis(
         la_option::Int=2,
         eliminate::Int=0,
         intersect::Bool=true,
+        elim_drl::Int=2,
         complete_reduction::Bool=true,
         normalize::Bool=false,
         truncate_lifting::Int=0,
@@ -137,6 +142,7 @@ function groebner_basis(
         _core_groebner_basis(I, initial_hts = initial_hts, nr_thrds = nr_thrds,
                              max_nr_pairs = max_nr_pairs, la_option = la_option,
                              eliminate = eliminate, intersect = intersect,
+                             elim_drl = elim_drl,
                              complete_reduction = complete_reduction,
                              normalize = normalize,
                              truncate_lifting = truncate_lifting,
