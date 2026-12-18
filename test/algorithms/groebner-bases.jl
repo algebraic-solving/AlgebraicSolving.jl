@@ -191,6 +191,30 @@ using Distributed
     @test G == H
 end
 
+@testset "Algorithms -> Lex Gröbner bases" begin
+    # expected bases from msolve -x 2
+    R, (x,y,z) = polynomial_ring(QQ, ["x","y","z"])
+    I = Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
+    H = [84*z^4-40*z^3+z^2+z,
+         7*y+210*z^3-79*z^2+3*z,
+         7*x-420*z^3+158*z^2+8*z-7]
+    @test groebner_basis(I, lex=true) == H
+    # dimension and degree come with the lex basis, the DRL basis is not touched
+    @test I.dim == 0
+    @test I.deg == 4
+    @test !haskey(I.gb, 0)
+
+    R, (x,y,z) = polynomial_ring(GF(101), ["x","y","z"])
+    I = Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
+    H = [z^4+38*z^3+95*z^2+95*z,
+         y+30*z^3+32*z^2+87*z,
+         x+41*z^3+37*z^2+30*z+100]
+    @test groebner_basis(I, lex=true) == H
+
+    # only zero-dimensional ideals
+    @test_throws ErrorException groebner_basis(Ideal([x-y]), lex=true)
+end
+
 @testset "Algorithms -> Gröbner bases (array interface)" begin
     # Test 1: finite field
     field_char = 101

@@ -81,7 +81,15 @@ Compute a Groebner basis of the ideal `I` w.r.t. to the degree reverse lexicogra
 Over the integers a reduced strong Gröbner basis is computed.
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
+With `lex = true`, the reduced Gröbner basis w.r.t. the
+lexicographical monomial ordering is computed instead, sorted by
+increasing leading monomials. This functionality is available only if
+`I` is zero-dimensional. The polynomials are printed in the monomial
+ordering of their ring: use `internal_ordering=:lex` to see the
+leading terms first.
+
 **Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, the rationals and the integers are supported.
+Lexicographical Gröbner bases are only computed for zero-dimensional ideals over the rationals and prime fields of characteristic `p < 2^{31}`.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -95,6 +103,7 @@ At the moment the underlying algorithm is based on variants of Faugère's F4 Alg
 - `complete_reduction::Bool=true`: compute a reduced Gröbner basis for `I`.
 - `normalize::Bool=false`: normalize generators of Gröbner basis for `I`, only applicable when working over the rationals.
 - `truncate_lifting::Int=0`: truncates the lifting process to given number of elements, only applicable when working over the rationals.
+- `lex::Bool=false`: compute the reduced Gröbner basis w.r.t. the lexicographical monomial ordering.
 - `worker_pool::Union{Nothing,AbstractWorkerPool}=nothing`: if not `nothing`, run the core Gröbner-basis array computation on a worker from this pool.
 - `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
 
@@ -118,6 +127,12 @@ julia> groebner_basis(I)
 julia> groebner_basis(I, eliminate=2)
 1-element Vector{FqMPolyRingElem}:
  z^4 + 38*z^3 + 95*z^2 + 95*z
+
+julia> groebner_basis(I, lex=true)
+3-element Vector{FqMPolyRingElem}:
+ z^4 + 38*z^3 + 95*z^2 + 95*z
+ 30*z^3 + 32*z^2 + y + 87*z
+ 41*z^3 + 37*z^2 + x + 30*z + 100
 ```
 """
 function groebner_basis(
@@ -132,10 +147,18 @@ function groebner_basis(
         complete_reduction::Bool=true,
         normalize::Bool=false,
         truncate_lifting::Int=0,
+        lex::Bool=false,
         worker_pool::Union{Nothing,AbstractWorkerPool}=nothing,
         info_level::Int=0
         )
-    key = if intersect && complete_reduction && !normalize && truncate_lifting == 0
+    # msolve's lex basis is always the full reduced one
+    if lex && (eliminate != 0 || !intersect || !complete_reduction || truncate_lifting != 0)
+        error("Lexicographical Gröbner bases cannot be combined with eliminate, intersect, complete_reduction or truncate_lifting.")
+    end
+    # I.gb[eliminate] holds the DRL bases, a lex basis goes under a hashed key
+    key = if lex
+        reinterpret(Int64, hash((:lex, normalize)) | 0x8000000000000000)
+    elseif intersect && complete_reduction && !normalize && truncate_lifting == 0
         eliminate
     else
         reinterpret(Int64, hash((eliminate, intersect, complete_reduction, normalize, truncate_lifting)) | 0x8000000000000000)
@@ -148,6 +171,7 @@ function groebner_basis(
                              complete_reduction = complete_reduction,
                              normalize = normalize,
                              truncate_lifting = truncate_lifting,
+                             lex = lex,
                              worker_pool = worker_pool,
                              info_level = info_level)
     end
@@ -238,6 +262,7 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 - `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
 - `only_leading_monomials::Bool=false`: If `true` return only the minimal generators of the leading monomial ideal of the input ideal. This option is ignored `field_char` is positive.
 - `over_zz::Bool=false`: compute the reduced strong Gröbner basis over the integers, only with `field_char = 0`; the input coefficients are given as over the rationals, with all denominators `1`. msolve always returns the full reduced basis w.r.t. the elimination order, so `elim_full_basis`, `elim_drl`, `complete_reduction`, `truncate_lifting` and `only_leading_monomials` have no effect.
+- `lex::Bool=false`: compute the reduced Gröbner basis w.r.t. the lexicographical monomial ordering of a zero-dimensional ideal, only with `field_char = 0` (the rationals) or a prime `field_char < 2^31`. The basis is sorted by increasing leading monomials; `eliminate`, `elim_full_basis`, `elim_drl`, `complete_reduction`, `truncate_lifting` and `only_leading_monomials` have no effect.
 ```
 
 **Note**: This is an internal function.
@@ -259,10 +284,14 @@ function _core_groebner_basis_array(
     info_level::Int=0,
     only_leading_monomials::Bool=false, # option is ignored if `field_char != 0`
     over_zz::Bool=false, # only with field_char == 0
+    lex::Bool=false, # only with field_char == 0 or a prime < 2^31
     )::Tuple{Vector{Int32},Union{Vector{Int64},Vector{BigInt}},Vector{Int32}}
 
     if over_zz && field_char != 0
         error("Gröbner bases over the integers need field_char = 0.")
+    end
+    if lex && (over_zz || field_char >= 2^31)
+        error("Lexicographical Gröbner bases need the rationals or a prime field of characteristic < 2^31.")
     end
 
     nr_gens = length(lens)
@@ -277,7 +306,27 @@ function _core_groebner_basis_array(
     gb_exp = Ref(Ptr{Cint}(0))
     gb_cf = Ref(Ptr{Cvoid}(0))
 
-    if over_zz
+    if lex
+        # over prime fields msolve reads 32 bit coefficients
+        if field_char > 0
+            cfs = convert(Vector{Int32}, cfs)
+        end
+        # print_gb = 2: the full basis, lift_matrix = 0 (msolve's default)
+        nr_terms = ccall((:export_lex_groebner, libmsolve), Int,
+            (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
+                Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid},
+                Cuint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
+            cglobal(:jl_malloc), gb_ld, gb_len, gb_exp, gb_cf, lens, exps, cfs,
+            field_char, nr_vars, nr_gens, initial_hts, nr_thrds,
+            max_nr_pairs, 0, la_option, 2, 0, info_level)
+        # in both cases msolve has allocated nothing
+        if nr_terms == -1
+            error("msolve could not compute the lexicographical Gröbner basis.")
+        end
+        if gb_ld[] == -1
+            error("Lexicographical Gröbner bases are only computed for zero-dimensional ideals.")
+        end
+    elseif over_zz
         # reduced strong Gröbner basis, print_gb = 2: the full basis
         nr_terms = ccall((:export_groebner_zz, libmsolve), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
@@ -349,11 +398,16 @@ function _core_groebner_basis(
         complete_reduction::Bool=true,
         normalize::Bool=false,
         truncate_lifting::Int=0,
+        lex::Bool=false,
         worker_pool::Union{Nothing,AbstractWorkerPool}=nothing,
         info_level::Int=0
         )
     F = I.gens
 
+    # the zero ideal has positive dimension
+    if lex && iszero(F)
+        error("Lexicographical Gröbner bases are only computed for zero-dimensional ideals.")
+    end
     if iszero(F)
         I.gb[eliminate] = length(F)==0 ? F : F[1:1]
         return I.gb[eliminate]
@@ -385,6 +439,9 @@ function _core_groebner_basis(
     # the characteristic, and the coefficients are converted with a root r of
     # msolve's modulus; over the other fields r is zero
     r = _msolve_modulus_root(base_ring(R))
+    if lex && (over_zz || !iszero(r) || field_char >= 2^31)
+        error("Lexicographical Gröbner bases need the rationals or a prime field of characteristic < 2^31.")
+    end
     if !iszero(r)
         field_char = Int(order(base_ring(R)))
     end
@@ -405,7 +462,7 @@ function _core_groebner_basis(
         # over QQ msolve lifts only the elimination ideal unless asked
         elim_full_basis=(!intersect && eliminate > 0), elim_drl=elim_drl,
         complete_reduction=complete_reduction, truncate_lifting=truncate_lifting,
-        info_level=info_level, over_zz=over_zz)
+        info_level=info_level, over_zz=over_zz, lex=lex)
 
     jl_len, jl_cf, jl_exp = if isnothing(worker_pool)
         run_core_array()
@@ -435,6 +492,21 @@ function _core_groebner_basis(
     else
         basis = _convert_finite_field_array_to_abstract_algebra(
             jl_ld, jl_len, jl_cf, jl_exp, R, intersect ? eliminate : 0, r)
+    end
+
+    #  a lex basis is cached by groebner_basis under its own key; it gives
+    #  the dimension and, in dimension 0, the degree: the number of standard
+    #  monomials, which is the same for every monomial order
+    if lex
+        # a constant element: 1 is in I, the solution set is empty
+        if length(basis) == 1 && is_constant(basis[1])
+            I.dim = -1
+        else
+            I.dim = 0
+        end
+        lead_exps = [_lead_exp_ord(g, :lex) for g in basis]
+        I.deg = numerator(_hilbert_series_mono(lead_exps, nr_vars))(1) |> abs
+        return basis
     end
 
     #  only the basis without eliminated variables belongs under the key eliminate, see groebner_basis

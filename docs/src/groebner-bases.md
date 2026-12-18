@@ -39,6 +39,7 @@ well as a signature based algorithm to compute Gröbner bases.
         intersect::Bool=true,
         elim_drl::Int=2,
         complete_reduction::Bool=true,
+        lex::Bool=false,
         info_level::Int=0
         )
 ```
