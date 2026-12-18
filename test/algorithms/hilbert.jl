@@ -35,4 +35,9 @@
     @test all(iszero, hilbert_polynomial(I))
     @test hilbert_dimension(I) == -1
     @test iszero(hilbert_degree(I))
+
+    # not over ZZ, see the dimension tests
+    R, (x,y) = polynomial_ring(ZZ,["x","y"])
+    I = AlgebraicSolving.Ideal([R(2), x^2-y])
+    @test_throws ErrorException hilbert_series(I)
 end
