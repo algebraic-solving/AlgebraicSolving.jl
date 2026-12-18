@@ -222,6 +222,8 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 - `max_nr_pairs::Int=0`: maximal number of pairs per matrix, only bounded by minimal degree if `0`.
 - `la_option::Int=2`: linear algebra option: exact sparse-dense (`1`), exact sparse (`2`, default), probabilistic sparse-dense (`42`), probabilistic sparse(`44`).
 - `eliminate::Int=0`: size of first block of variables to be eliminated.
+- `elim_full_basis::Bool=false`: return the full Gröbner basis w.r.t. the elimination order instead of only the basis of the elimination ideal, only applicable when working over the rationals (over prime fields the full basis is always returned).
+- `elim_drl::Int=2`: when eliminating, compute a Gröbner basis w.r.t. the degree reverse lexicographical monomial ordering first: never (`0`), always (`1`), heuristic choice (`2`, default), only applicable when working over the rationals.
 - `complete_reduction::Bool=true`: compute a reduced Gröbner basis for `I`.
 - `truncate_lifting::Int=0`: truncates the lifting process to given number of elements, only applicable when working over the rationals.
 - `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
@@ -240,6 +242,8 @@ function _core_groebner_basis_array(
     max_nr_pairs::Int=0,
     la_option::Int=2,
     eliminate::Int=0,
+    elim_full_basis::Bool=false, # only affects char. 0
+    elim_drl::Int=2, # only affects char. 0
     complete_reduction::Bool=true,
     truncate_lifting::Int=0,
     info_level::Int=0,
@@ -263,10 +267,10 @@ function _core_groebner_basis_array(
         nr_terms = ccall((:export_groebner_qq, libmsolve), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
                 Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, Cint, Cint, Cint, Cint, Cint, Cint,
-                Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
+                Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
             cglobal(:jl_malloc), gb_ld, gb_len, gb_exp, gb_cf, lens, exps, cfs,
             field_char, mon_order, elim_block_size, nr_vars, nr_gens, initial_hts,
-            nr_thrds, max_nr_pairs, 0, la_option, print_gb, reduce_gb, 0, truncate_lifting, info_level)
+            nr_thrds, max_nr_pairs, 0, la_option, print_gb, reduce_gb, 0, truncate_lifting, info_level, elim_full_basis, elim_drl)
     else
         nr_terms = ccall((:export_f4, libneogb), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
@@ -306,6 +310,7 @@ function _core_groebner_basis(
         max_nr_pairs::Int=0,
         la_option::Int=2,
         eliminate::Int=0,
+        elim_drl::Int=2, # only affects char. 0
         intersect::Bool=true,
         complete_reduction::Bool=true,
         normalize::Bool=false,
@@ -352,6 +357,8 @@ function _core_groebner_basis(
         lens, cfs, exps, field_char;
         initial_hts=initial_hts, nr_thrds=nr_thrds,
         max_nr_pairs=max_nr_pairs, la_option=la_option, eliminate=eliminate,
+        # over QQ msolve lifts only the elimination ideal unless asked
+        elim_full_basis=(!intersect && eliminate > 0), elim_drl=elim_drl,
         complete_reduction=complete_reduction, truncate_lifting=truncate_lifting,
         info_level=info_level)
 
