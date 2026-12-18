@@ -55,6 +55,16 @@ using Distributed
         x2^2 + 5*x2 + 3802951800684688204490109616153//4
         ]
     @test G == H
+    # the same generators modulo the largest prime below 2^52 (64-bit
+    # coefficients), basis computed with msolve -g 2
+    R, (x1, x2) = polynomial_ring(GF(4503599627370449), ["x1", "x2"])
+    I = AlgebraicSolving.Ideal([3*x1^2 + ZZRingElem(2)^100, 2*x1*x2 + 5*x1 + ZZRingElem(2)^100])
+    G = groebner_basis(I)
+    H = MPolyRingElem[
+        x1 + 1501199875790149*x2 + 1501199875790148
+        x2^2 + 5*x2 + 4292493394837569
+        ]
+    @test G == H
     R, (x,y,z) = polynomial_ring(QQ,["x","y","z"], internal_ordering=:degrevlex)
     I = AlgebraicSolving.Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
     G = eliminate(I, 2)

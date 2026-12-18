@@ -19,7 +19,7 @@ Pages = ["dimension.md"]
 
 AlgebraicSolving allows to compute the Krull dimension for the ideal spanned
 by given input generators over finite fields of characteristic smaller
-$2^{31}$ and over the rationals.
+$2^{52}$ and over the rationals.
 
 The underlying engine is provided by msolve.
 

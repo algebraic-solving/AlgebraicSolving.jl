@@ -18,7 +18,7 @@ Pages = ["groebner-bases.md"]
 ## Introduction
 
 AlgebraicSolving allows to compute Gröbner bases for input generators over prime
-fields of characteristic smaller $2^{31}$, over the rationals w.r.t. the degree
+fields of characteristic smaller $2^{52}$, over the rationals w.r.t. the degree
 reverse lexicographical monomial order and over fields of rational fractions of
 polynomial rings w.r.t. the degree reverse lexicographical monomial order.
 

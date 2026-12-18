@@ -18,8 +18,8 @@ function _convert_to_msolve(
     nr_terms   = sum(lens)
     field_char = characteristic(R)
 
-    if field_char > 2^31 || degree(base_ring(R)) != 1
-        error("At the moment we only support prime fields up to prime characteristic < 2^31.")
+    if field_char >= 2^52 || degree(base_ring(R)) != 1
+        error("At the moment we only support prime fields up to prime characteristic < 2^52.")
     end
 
     lens = Int32[]
@@ -27,7 +27,7 @@ function _convert_to_msolve(
     if field_char == 0
         cfs = BigInt[]
     else
-        cfs = Int32[]
+        cfs = Int64[]
     end
     if field_char == 0
         for i in 1:nr_gens
@@ -43,7 +43,7 @@ function _convert_to_msolve(
         for i in 1:nr_gens
             if F[i] != R(0)
                 for cf in coefficients(F[i])
-                    push!(cfs, Int32(lift(Nemo.ZZ, cf)))
+                    push!(cfs, Int64(lift(Nemo.ZZ, cf)))
                 end
                 push!(lens, length(F[i]))
             end
@@ -65,7 +65,7 @@ end
     _convert_finite_field_gb_to_abstract_algebra(
         bld::Int32,
         blen::Vector{Int32},
-        bcf::Vector{Int32},
+        bcf::Vector{Int64},
         bexp::Vector{Int32},
         R::MPolyRing,
         eliminate::Int=0
@@ -79,7 +79,7 @@ to a vector of polynomials.
 function _convert_finite_field_array_to_abstract_algebra(
         bld::Int32,
         blen::Vector{Int32},
-        bcf::Vector{Int32},
+        bcf::Vector{Int64},
         bexp::Vector{Int32},
         R::MPolyRing,
         eliminate::Int=0

@@ -11,7 +11,7 @@ the first `eliminate` variables.
 
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{31}` and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}` and the rationals are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -79,7 +79,7 @@ end
 Compute a Groebner basis of the ideal `I` w.r.t. to the degree reverse lexicographical monomial ordering using Faugère's F4 algorithm.
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{31}` and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}` and the rationals are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -158,7 +158,7 @@ Compute the minimal generators of the leading monomial ideal of `I`
 w.r.t. to the degree reverse lexicographical monomial ordering using
 Faugère's F4 algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{31}` and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}` and the rationals are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -212,7 +212,7 @@ function leading_monomials(
 end
 
 @doc Markdown.doc"""
-    _core_groebner_basis_array(lens::Vector{Int32}, cfs::Union{Vector{Int32},Vector{BigInt}}, exps::Vector{Int32}, field_char::Int, <keyword arguments>)
+    _core_groebner_basis_array(lens::Vector{Int32}, cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}}, exps::Vector{Int32}, field_char::Int, <keyword arguments>)
 
 Compute a Gröbner basis (or the minimal generators of the leading monomial ideal, see the keyword arguments below) of the ideal defined by the input data w.r.t. to the degree reverse lexicographical monomial ordering using Faugère's F4 algorithm.
 
@@ -220,7 +220,7 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 
 # Arguments
 - `lens::Vector{Int32}`: vector of number of terms per generator.
-- `cfs::Union{Vector{Int32},Vector{BigInt}}`: vector of coefficients of all generators, concatenated. When working over the rationals, the coefficients are given as pairs of numerators and denominators, i.e. `cfs[2*i-1]` is the numerator and `cfs[2*i]` the denominator of the `i`-th coefficient.
+- `cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}}`: vector of coefficients of all generators, concatenated. When working over the rationals, the coefficients are given as pairs of numerators and denominators, i.e. `cfs[2*i-1]` is the numerator and `cfs[2*i]` the denominator of the `i`-th coefficient. Over prime fields, the input coefficients may be of type `Int32` or `Int64`, the coefficients of the returned basis are of type `Int64`.
 - `exps::Vector{Int32}`: vector of exponent vectors of all generators, concatenated.
 - `field_char::Int`: characteristic of the ground field, `0` for the rationals.
 - `initial_hts::Int=17`: initial hash table size `log_2`.
@@ -240,7 +240,7 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 """
 function _core_groebner_basis_array(
     lens::Vector{Int32},
-    cfs::Union{Vector{Int32},Vector{BigInt}},
+    cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}},
     exps::Vector{Int32},
     field_char::Int;
     initial_hts::Int=17,
@@ -254,7 +254,7 @@ function _core_groebner_basis_array(
     truncate_lifting::Int=0,
     info_level::Int=0,
     only_leading_monomials::Bool=false, # option is ignored if `field_char != 0`
-    )::Tuple{Vector{Int32},Union{Vector{Int32},Vector{BigInt}},Vector{Int32}}
+    )::Tuple{Vector{Int32},Union{Vector{Int64},Vector{BigInt}},Vector{Int32}}
 
     nr_gens = length(lens)
     nr_vars = length(exps) ÷ sum(lens)
@@ -278,9 +278,12 @@ function _core_groebner_basis_array(
             field_char, mon_order, elim_block_size, nr_vars, nr_gens, initial_hts,
             nr_thrds, max_nr_pairs, 0, la_option, print_gb, reduce_gb, 0, truncate_lifting, info_level, elim_full_basis, elim_drl)
     else
-        nr_terms = ccall((:export_f4, libneogb), Int,
+        # export_f4_64 takes and returns 32-bit coefficients for p < 2^31,
+        # 64-bit ones otherwise
+        cfs = convert(Vector{field_char < 2^31 ? Int32 : Int64}, cfs)
+        nr_terms = ccall((:export_f4_64, libneogb), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
-                Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, Cint, Cint, Cint, Cint, Cint, Cint,
+                Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, UInt64, Cint, Cint, Cint, Cint, Cint,
                 Cint, Cint, Cint, Cint, Cint, Cint, Cint),
             cglobal(:jl_malloc), gb_ld, gb_len, gb_exp, gb_cf, lens, exps, cfs,
             field_char, mon_order, elim_block_size, nr_vars, nr_gens, initial_hts,
@@ -296,9 +299,12 @@ function _core_groebner_basis_array(
     if field_char == 0
         ptr = reinterpret(Ptr{BigInt}, gb_cf[])
         jl_cf = BigInt[deepcopy(unsafe_load(ptr, i)) for i in 1:nr_terms]
-    else
+    elseif field_char < 2^31
         ptr = reinterpret(Ptr{Int32}, gb_cf[])
-        jl_cf = Vector{Int32}(Base.unsafe_wrap(Array, ptr, nr_terms))
+        jl_cf = Vector{Int64}(Base.unsafe_wrap(Array, ptr, nr_terms))
+    else
+        ptr = reinterpret(Ptr{Int64}, gb_cf[])
+        jl_cf = Vector{Int64}(Base.unsafe_wrap(Array, ptr, nr_terms))
     end
 
     ccall((:free_f4_julia_result_data, libneogb), Nothing,
