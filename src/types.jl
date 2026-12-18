@@ -1,20 +1,21 @@
 export Ideal, ParametricIdeal
 
-mutable struct RationalParametrization
+# P: type of the univariate polynomials, e.g. QQPolyRingElem over QQ
+mutable struct RationalParametrization{P <: PolyRingElem}
     vars::Vector{Symbol}
     cfs_lf::Vector{ZZRingElem}
-    elim::QQPolyRingElem
-    denom::QQPolyRingElem
-    param::Vector{QQPolyRingElem}
+    elim::P
+    denom::P
+    param::Vector{P}
 
     function RationalParametrization(
             vars::Vector{Symbol},
             cfs_lf::Vector{ZZRingElem},
-            elim::QQPolyRingElem,
-            denom::QQPolyRingElem,
-            param::Vector{QQPolyRingElem}
-        )
-        rp = new()
+            elim::P,
+            denom::P,
+            param::Vector{P}
+        ) where {P <: PolyRingElem}
+        rp = new{P}()
         rp.vars   = vars
         rp.cfs_lf = cfs_lf
         rp.elim   = elim

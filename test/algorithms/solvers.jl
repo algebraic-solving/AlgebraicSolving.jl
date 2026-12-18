@@ -102,6 +102,30 @@ using Distributed
     @test_throws ErrorException real_solutions(AlgebraicSolving.Ideal([x-1, y+2]))
 end
 
+@testset "Algorithms -> Solvers over prime fields" begin
+    K = GF(65521)
+    R, (x,y) = polynomial_ring(K, ["x","y"])
+    C, t = polynomial_ring(K, "x")
+
+    rp = rational_parametrization(AlgebraicSolving.Ideal([x^2-1, y]))
+    @test rp.vars == [:y, :x]
+    @test rp.elim == t^2 - 1
+    @test rp.denom == 1
+    @test rp.param == [0]
+
+    # msolve adds a variable A for a linear form
+    rp = rational_parametrization(AlgebraicSolving.Ideal([x^2-1, y^2-1]))
+    @test rp.vars == [:x, :y, :A]
+    @test rp.cfs_lf == [1, 2, 1]
+    @test rp.elim == t^4 - 10*t^2 + 9
+
+    @test_throws ErrorException real_solutions(AlgebraicSolving.Ideal([x^2-1, y]))
+
+    # characteristic too small
+    R, (x,y) = polynomial_ring(GF(101), ["x","y"])
+    @test_throws ErrorException rational_parametrization(AlgebraicSolving.Ideal([x^2-1, y]))
+end
+
 @testset "Algorithms -> Solvers (array interface)" begin
     # we represent [x+2*y+2*z-1, x^2-x+2*y^2+2*z^2, 2*x*y+2*y*z-y] in msolve format
     lens = Int32[4, 4, 3]

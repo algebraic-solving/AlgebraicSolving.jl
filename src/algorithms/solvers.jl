@@ -3,41 +3,49 @@ import msolve_jll: libmsolve
 export real_solutions, rational_solutions, rational_parametrization
 
 @doc Markdown.doc"""
-    _get_rational_parametrization(nr::Int32, lens::Vector{Int32}, cfs::Ptr{BigInt})
+    _get_rational_parametrization(nr::Int32, lens::Vector{Int32}, cfs::Union{Vector{BigInt},Vector{Int64}}, cfs_lf::Union{Vector{BigInt},Vector{Int64}}, nr_vars::Int32, K::Field)
 
-Construct the rational parametrization of the solution set computed via msolve.
+Construct the rational parametrization of the solution set computed via msolve,
+with polynomials over the ground field `K` (the rationals or a prime field).
 
 **Note**: This is an internal function and should only be used inside `msolve()`.
 """
 function _get_rational_parametrization(
         nr::Int32,
         lens::Vector{Int32},
-        cfs::Vector{BigInt},
-        cfs_lf::Vector{BigInt},
-        nr_vars::Int32
+        cfs::Union{Vector{BigInt},Vector{Int64}},
+        cfs_lf::Union{Vector{BigInt},Vector{Int64}},
+        nr_vars::Int32,
+        K::Field
     )
+
+    if isa(cfs, Vector{BigInt}) && characteristic(K) > 0
+        error("incompatible coefficient data and ground field.")
+    end
+    
     if !isempty(cfs_lf)
         lf = [ZZRingElem(cfs_lf[i]) for i in 1:nr_vars]
     else
         lf = ZZRingElem[]
     end
-    C, x  = polynomial_ring(QQ,"x")
+    C, x  = polynomial_ring(K,"x")
     ctr   = 0
 
-    elim  = C([cfs[i] for i in 1:lens[1]])
+    elim  = C(elem_type(K)[K(cfs[i]) for i in 1:lens[1]])
     ctr += lens[1]
 
-    denom = C([cfs[i+ctr] for i in 1:lens[2]])
+    denom = C(elem_type(K)[K(cfs[i+ctr]) for i in 1:lens[2]])
     ctr +=  lens[2]
 
     size  = nr-2
-    p = Vector{QQPolyRingElem}(undef, size)
+    p = Vector{elem_type(C)}(undef, size)
     k = 1
     for i in 3:nr
-        p[k]  = C([cfs[j+ctr] for j in 1:lens[i]-1])
+        # typed, a zero polynomial has no coefficients
+        p[k]  = C(elem_type(K)[K(cfs[j+ctr]) for j in 1:lens[i]-1])
         # multiply parametrization polynomial directly with
         # corresponding coefficients
-        p[k]  *=   (-1) // ZZRingElem(cfs[lens[i]+ctr])
+        p[k]  *=   -inv(K(cfs[lens[i]+ctr]))
         ctr   +=  lens[i]
         k     +=  1
     end
@@ -46,7 +54,7 @@ function _get_rational_parametrization(
 end
 
 @doc Markdown.doc"""
-    _convert_param_to_msolve(rp::RationalParametrization)
+    _convert_param_to_msolve(rp::RationalParametrization{QQPolyRingElem})
 
 Convert a rational parametrization to input data for msolve, the inverse of
 `_get_rational_parametrization`: return `lens::Vector{Int32}` and `cfs::Vector{BigInt}`.
@@ -67,7 +75,7 @@ Raises an error if `elim` is not square-free or not coprime with `denom`.
 
 **Note**: This is an internal function.
 """
-function _convert_param_to_msolve(rp::RationalParametrization)
+function _convert_param_to_msolve(rp::RationalParametrization{QQPolyRingElem})
     if length(rp.param) != length(rp.vars) - 1
         error("A rational parametrization needs one polynomial for each variable but the last one.")
     end
@@ -193,7 +201,7 @@ end
 # the real solutions of rp, as isolating intervals and their midpoints, in the
 # order of rp.vars without a variable added by msolve
 function _core_real_solutions(
-        rp::RationalParametrization;
+        rp::RationalParametrization{QQPolyRingElem};
         precision::Int=32,
         nr_thrds::Int=1,
         info_level::Int=0,
@@ -223,18 +231,21 @@ function _core_real_solutions(
 end
 
 @doc Markdown.doc"""
-    _core_msolve_array(lens::Vector{Int32}, cfs::Union{Vector{Int32},Vector{BigInt}}, exps::Vector{Int32}, variable_names::Vector{String}, field_char::Int; <keyword arguments>)
+    _core_msolve_array(lens::Vector{Int32}, cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}}, exps::Vector{Int32}, variable_names::Vector{String}, field_char::Int; <keyword arguments>)
 
 Compute a rational parametrization and the real solutions of the ideal via msolve.
 
 **Note**: Both the input and output of this function are given as flattened arrays of integers and strings instead of polynomials.
 
+Over a prime field, the coefficients of the parametrization and of the linear
+form are returned as `Int64` in `[0, p)` and there are no real solutions.
+
 # Arguments
 - `lens::Vector{Int32}`: vector of number of terms per generator.
-- `cfs::Union{Vector{Int32},Vector{BigInt}}`: vector of coefficients of all generators, concatenated. When working over the rationals, the coefficients are given as pairs of numerators and denominators, i.e. `cfs[2*i-1]` is the numerator and `cfs[2*i]` the denominator of the `i`-th coefficient.
+- `cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}}`: vector of coefficients of all generators, concatenated. When working over the rationals, the coefficients are given as pairs of numerators and denominators, i.e. `cfs[2*i-1]` is the numerator and `cfs[2*i]` the denominator of the `i`-th coefficient.
 - `exps::Vector{Int32}`: vector of exponent vectors of all generators, concatenated.
 - `variable_names::Vector{String}`: vector of variable names.
-- `field_char::Int`: characteristic of the ground field, `0` for the rationals.
+- `field_char::Int`: characteristic of the ground field, `0` for the rationals, otherwise a prime `p` with `2^15 <= p < 1515531528`.
 - `initial_hts::Int=17`: initial hash table size `log_2`.
 - `nr_thrds::Int=1`: number of threads for parallel linear algebra.
 - `max_nr_pairs::Int=0`: maximal number of pairs per matrix, only bounded by minimal degree if `0`.
@@ -248,7 +259,7 @@ Compute a rational parametrization and the real solutions of the ideal via msolv
 """
 function _core_msolve_array(
     lens::Vector{Int32},
-    cfs::Union{Vector{Int32},Vector{BigInt}},
+    cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}},
     exps::Vector{Int32},
     variable_names::Vector{String},
     field_char::Int;
@@ -259,9 +270,14 @@ function _core_msolve_array(
     get_param::Int=1,
     info_level::Int=0,
     precision::Int=32
-)::Tuple{Vector{Int32},Vector{String},Vector{BigInt},Vector{BigInt},Vector{BigInt},Vector{Int32}}
-    if field_char != 0
-        error("At the moment we only support the rationals as ground field.")
+)::Tuple{Vector{Int32},Vector{String},Union{Vector{BigInt},Vector{Int64}},Union{Vector{BigInt},Vector{Int64}},Vector{BigInt},Vector{Int32}}
+    # msolve's bounds for sparse FGLM, the upper one is FGLM_SPARSE_MAX_PRIME
+    if field_char > 0 && !(2^15 <= field_char < 1515531528)
+        error("Over prime fields, rational parametrizations need a characteristic p with 2^15 <= p < 1515531528.")
+    end
+    # over prime fields msolve reads 32 bit coefficients
+    if field_char > 0
+        cfs = convert(Vector{Int32}, cfs)
     end
 
     nr_gens = length(lens)
@@ -307,6 +323,11 @@ function _core_msolve_array(
     jl_dim = res_dim[]
     jl_dquot = res_dquot[]
 
+    # msolve rejected the input or the computation failed, nothing is allocated
+    if jl_ld == -1
+        error("msolve could not compute a rational parametrization.")
+    end
+
     if jl_dim > 0
         error("Dimension of ideal is greater than zero, no solutions provided.")
     end
@@ -321,14 +342,27 @@ function _core_msolve_array(
     jl_vnames_ptrs = Base.unsafe_wrap(Array, res_vnames[], jl_rp_nr_vars)
     jl_vnames = [unsafe_string(jl_vnames_ptrs[i]) for i in 1:jl_rp_nr_vars]
 
-    jl_cf_lf_ptr = reinterpret(Ptr{BigInt}, res_cf_lf[])
-    if jl_cf_lf_ptr != Ptr{BigInt}(0)
-        jl_cf_lf = BigInt[deepcopy(unsafe_load(jl_cf_lf_ptr, i)) for i in 1:jl_rp_nr_vars]
+    if field_char > 0
+        # 32 bit coefficients, the linear form lies in the same array as the
+        # parametrization and is freed with it
+        jl_cf_lf_ptr = reinterpret(Ptr{Int32}, res_cf_lf[])
+        if jl_cf_lf_ptr != Ptr{Int32}(0)
+            jl_cf_lf = Vector{Int64}(Base.unsafe_wrap(Array, jl_cf_lf_ptr, jl_rp_nr_vars))
+        else
+            jl_cf_lf = Int64[]
+        end
+        jl_cf_ptr = reinterpret(Ptr{Int32}, res_cf[])
+        jl_cf = Vector{Int64}(Base.unsafe_wrap(Array, jl_cf_ptr, sum(jl_len)))
     else
-        jl_cf_lf = BigInt[]
+        jl_cf_lf_ptr = reinterpret(Ptr{BigInt}, res_cf_lf[])
+        if jl_cf_lf_ptr != Ptr{BigInt}(0)
+            jl_cf_lf = BigInt[deepcopy(unsafe_load(jl_cf_lf_ptr, i)) for i in 1:jl_rp_nr_vars]
+        else
+            jl_cf_lf = BigInt[]
+        end
+        jl_cf_ptr = reinterpret(Ptr{BigInt}, res_cf[])
+        jl_cf = BigInt[deepcopy(unsafe_load(jl_cf_ptr, i)) for i in 1:sum(jl_len)]
     end
-    jl_cf_ptr = reinterpret(Ptr{BigInt}, res_cf[])
-    jl_cf = BigInt[deepcopy(unsafe_load(jl_cf_ptr, i)) for i in 1:sum(jl_len)]
 
     jl_nb_sols = nb_sols[]
 
@@ -373,15 +407,17 @@ function _core_msolve(
         error("Dimension of ideal is greater than zero, no solutions provided.")
     end
     R = first(F).parent
+    K = base_ring(R)
     nr_vars     = nvars(R)
     nr_gens     = length(F)
     field_char  = Int(characteristic(R))
 
-    variable_names = map(string, R.S)
+    variable_names = map(string, symbols(R))
 
-    # ZZ has characteristic 0 too
-    if field_char != 0 || base_ring(R) isa ZZRing
-        error("At the moment we only support the rationals as ground field.")
+    # ZZ has characteristic 0 too; the characteristic of a prime field is
+    # checked by _core_msolve_array
+    if K isa ZZRing || (field_char > 0 && degree(K) != 1)
+        error("At the moment we only support the rationals and prime fields as ground field.")
     end
     # convert Singular ideal to flattened arrays of ints
     lens, cfs, exps, nr_gens = _convert_to_msolve(F)
@@ -407,8 +443,8 @@ function _core_msolve(
 
     if jl_ld == 0
         I.dim = -1
-        C,x = polynomial_ring(QQ,"x")
-        I.rat_param = RationalParametrization(Symbol[], ZZRingElem[], C(-1), C(-1), QQPolyRingElem[])
+        C,x = polynomial_ring(K,"x")
+        I.rat_param = RationalParametrization(Symbol[], ZZRingElem[], C(-1), C(-1), elem_type(C)[])
         I.real_sols = QQFieldElem[]
         I.inter_sols = Vector{QQFieldElem}[]
         return I.rat_param, I.real_sols
@@ -417,10 +453,10 @@ function _core_msolve(
 
     vsymbols  = [Symbol(jl_vnames[i]) for i in 1:jl_rp_nr_vars]
     #= get possible variable permutation, ignoring additional variables=#
-    perm      = indexin(R.S, vsymbols)
+    perm      = indexin(symbols(R), vsymbols)
 
     rat_param = _get_rational_parametrization(jl_ld, jl_len,
-                                              jl_cf, jl_cf_lf, jl_rp_nr_vars)
+                                              jl_cf, jl_cf_lf, jl_rp_nr_vars, K)
 
 
     I.rat_param = RationalParametrization(vsymbols, rat_param[1],rat_param[2],
@@ -473,8 +509,11 @@ end
 Given an ideal `I` with a finite solution set over the complex numbers, return
 the rational parametrization of the ideal with a given precision (default 32 bits).
 
-**Note**: At the moment only QQ is supported as ground field. If the dimension of the ideal
-is greater than zero an ErrorException is thrown.
+**Note**: At the moment QQ and prime fields of characteristic `p` with
+`2^15 <= p < 1515531528` are supported as ground fields. Over prime fields the
+denominator of the parametrization is `1` and the coefficients of the linear
+form are given as integers in `[0, p)`. If the dimension of the ideal is
+greater than zero an ErrorException is thrown.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -496,7 +535,7 @@ julia> I = Ideal([x1+2*x2+2*x3-1, x1^2+2*x2^2+2*x3^2-x1, 2*x1*x2+2*x2*x3-x2])
 QQMPolyRingElem[x1 + 2*x2 + 2*x3 - 1, x1^2 - x1 + 2*x2^2 + 2*x3^2, 2*x1*x2 + 2*x2*x3 - x2]
 
 julia> rational_parametrization(I)
-AlgebraicSolving.RationalParametrization([:x1, :x2, :x3], ZZRingElem[], 84*x^4 - 40*x^3 + x^2 + x, 336*x^3 - 120*x^2 + 2*x + 1, Nemo.QQPolyRingElem[184*x^3 - 80*x^2 + 4*x + 1, 36*x^3 - 18*x^2 + 2*x])
+AlgebraicSolving.RationalParametrization{Nemo.QQPolyRingElem}([:x1, :x2, :x3], ZZRingElem[], 84*x^4 - 40*x^3 + x^2 + x, 336*x^3 - 120*x^2 + 2*x + 1, Nemo.QQPolyRingElem[184*x^3 - 80*x^2 + 4*x + 1, 36*x^3 - 18*x^2 + 2*x])
 ```
 """
 function rational_parametrization(
@@ -529,6 +568,8 @@ end
 
 Given an ideal `I` with a finite solution set over the complex numbers, return
 the rational roots of the ideal.
+
+**Note**: At the moment only QQ is supported as ground field.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -570,6 +611,9 @@ function rational_solutions(
         info_level::Int=0,                    # info level for print outs
         precision::Int=32                     # precision of the solution set
         )
+    if characteristic(parent(I)) != 0
+        error("At the moment rational solutions are only supported over the rationals.")
+    end
     isdefined(I, :rat_param) ||
     _core_msolve(I,
                  initial_hts = initial_hts,
@@ -583,7 +627,7 @@ function rational_solutions(
 
     # ge(t variable permutation
     R = parent(first(I.gens))
-    perm = indexin(R.S, param_t.vars)
+    perm = indexin(symbols(R), param_t.vars)
     nvars = length(param_t.vars)
     lpol = filter(l->degree(l) == 1, first.(collect(factor(param_t.elim))))
     nb = length(lpol)
@@ -594,7 +638,7 @@ function rational_solutions(
 
     rat_sols = Vector{Vector{QQFieldElem}}(undef, nb)
 
-    if length(param_t.vars) == parent(I).nvars
+    if length(param_t.vars) == length(symbols(R))
 
       for i in 1:nb
         rat_sols[i] = Vector{QQFieldElem}(undef, nvars)
@@ -629,7 +673,7 @@ the real roots of the ideal with a given precision (default 32 bits).
 
 If a rational parametrization of `I` is already known, e.g. from
 `rational_parametrization(I)`, the real roots are computed from it, without a
-Gröbner basis computation (see `real_solutions(rp::RationalParametrization)`).
+Gröbner basis computation (see `real_solutions(rp::RationalParametrization{QQPolyRingElem})`).
 The real roots are cached for the precision of the last call.
 
 **Note**: At the moment only QQ is supported as ground field. If the dimension of the ideal
@@ -683,6 +727,9 @@ function real_solutions(
         worker_pool::Union{Nothing,AbstractWorkerPool}=nothing, # worker pool for parallel computation
         )
 
+    if characteristic(parent(I)) != 0
+        error("At the moment real solutions are only supported over the rationals.")
+    end
     # solutions are cached for one precision
     if !(isdefined(I, :real_sols) && I.real_sols_prec == precision)
         # a curve parametrization is no help, _core_msolve raises the error
@@ -695,7 +742,7 @@ function real_solutions(
                                                     info_level = info_level,
                                                     worker_pool = worker_pool)
             # from the order of rp.vars to the one of the ring
-            perm = indexin(parent(I).S, rp.vars)
+            perm = indexin(symbols(parent(I)), rp.vars)
             I.inter_sols = [s[perm] for s in inter_sols]
             I.real_sols = [s[perm] for s in sols]
         else
@@ -719,14 +766,16 @@ function real_solutions(
 end
 
 @doc Markdown.doc"""
-    real_solutions(rp::RationalParametrization, <keyword arguments>)
+    real_solutions(rp::RationalParametrization{QQPolyRingElem}, <keyword arguments>)
 
 Given a rational parametrization `rp` of a finite set of points, e.g. computed by
 `rational_parametrization`, return the real points with a given precision (default
 32 bits).
 
+**Note**: Only parametrizations over QQ are supported.
+
 # Arguments
-- `rp::RationalParametrization`: rational parametrization, its eliminating polynomial must be square-free and coprime with its denominator.
+- `rp::RationalParametrization{QQPolyRingElem}`: rational parametrization, its eliminating polynomial must be square-free and coprime with its denominator.
 - `nr_thrds::Int=1`: number of threads.
 - `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
 - `precision::Int=32`: bit precision for the computed solutions.
@@ -754,7 +803,7 @@ julia> real_solutions(rp)
 ```
 """
 function real_solutions(
-        rp::RationalParametrization;          # rational parametrization
+        rp::RationalParametrization{QQPolyRingElem}; # rational parametrization
         nr_thrds::Int=1,                      # number of threads
         info_level::Int=0,                    # info level for print outs
         precision::Int=32,                    # precision of the solution set
@@ -772,4 +821,9 @@ function real_solutions(
     else
         return sols
     end
+end
+
+# parametrizations over other fields, e.g. prime fields
+function real_solutions(rp::RationalParametrization; kwargs...)
+    error("At the moment real solutions are only supported over the rationals.")
 end
