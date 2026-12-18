@@ -6,7 +6,7 @@ function _msolve_modulus(q, x)
 end
 
 @doc Markdown.doc"""
-    _msolve_modulus_root(K::Field)
+    _msolve_modulus_root(K::Ring)
 
 Return a root of msolve's modulus in `K` if `K` is GF(16) or GF(256),
 zero otherwise.
@@ -20,7 +20,7 @@ same root.
 
 **Note**: This is an internal function.
 """
-function _msolve_modulus_root(K::Field)
+function _msolve_modulus_root(K::Ring)
     if characteristic(K) != 2 || !(order(K) in (16, 256))
         return zero(K)
     end
@@ -56,19 +56,22 @@ end
 @doc Markdown.doc"""
     _convert_to_msolve(
             F::Vector{T},
-            r::FieldElem = zero(base_ring(parent(first(F))))) where T <: MPolyRingElem
+            r::RingElem = zero(base_ring(parent(first(F))))) where T <: MPolyRingElem
 
 Convert a vector of polynomials to input data for msolve.
 
 Over GF(16) and GF(256), `r` must be a root of msolve's modulus in the
 coefficient field (see `_msolve_modulus_root`), and the coefficients are
-converted to msolve's bytes. Over all other fields `r` must be zero.
+converted to msolve's bytes. Over all other rings `r` must be zero.
+
+Over the rationals each coefficient gives two entries, its numerator and its
+denominator; over the integers too, with denominator `1`.
 
 **Note**: This is an internal function.
 """
 function _convert_to_msolve(
         F::Vector{T},
-        r::FieldElem = zero(base_ring(parent(first(F))))) where T <: MPolyRingElem
+        r::RingElem = zero(base_ring(parent(first(F))))) where T <: MPolyRingElem
 
     R = parent(first(F))
     
@@ -78,9 +81,11 @@ function _convert_to_msolve(
     nr_terms   = sum(lens)
     field_char = characteristic(R)
 
-    # GF(16) and GF(256) only with a root r of msolve's modulus
-    if iszero(r) && (field_char >= 2^52 || degree(base_ring(R)) != 1)
-        error("At the moment we only support the rationals, prime fields of characteristic < 2^52, GF(16) and GF(256).")
+    # GF(16) and GF(256) only with a root r of msolve's modulus; degree is
+    # not defined for ZZ
+    if iszero(r) && !(base_ring(R) isa ZZRing) &&
+            (field_char >= 2^52 || degree(base_ring(R)) != 1)
+        error("At the moment we only support the rationals, the integers, prime fields of characteristic < 2^52, GF(16) and GF(256).")
     end
 
     lens = Int32[]
@@ -103,6 +108,7 @@ function _convert_to_msolve(
             end
         end
     elseif field_char == 0
+        # QQ or ZZ (denominator 1)
         for i in 1:nr_gens
             if F[i] != R(0)
                 for cf in coefficients(F[i])
@@ -216,7 +222,7 @@ end
 function _convert_rational_array_to_abstract_algebra(
         bld::Int32,
         blen::Vector{Int32},
-        bcf::Vector{QQFieldElem},
+        bcf::Union{Vector{QQFieldElem},Vector{ZZRingElem}},
         bexp::Vector{Int32},
         R::MPolyRing,
         normalize::Bool=false,
@@ -225,9 +231,12 @@ function _convert_rational_array_to_abstract_algebra(
 
     #  Note: Over QQ msolve already returns the eliminated basis
     #  only in order to save memory due to possible huge
-    #  coefficient sizes.
+    #  coefficient sizes. Over ZZ it returns the full basis w.r.t.
+    #  the elimination order, the elements involving the first
+    #  eliminate variables are removed below.
+    #  normalize is only possible over QQ.
     if characteristic(R) != 0
-        error("We assume QQ as base field here.")
+        error("We assume QQ or ZZ as base ring here.")
     end
 
     nr_gens = bld
@@ -239,6 +248,12 @@ function _convert_rational_array_to_abstract_algebra(
     len   = 0
 
     for i in 1:nr_gens
+        #= skip the element if its leading monomial, hence (block order)
+           the whole element, involves eliminated variables =#
+        if eliminate > 0 && any(!iszero, bexp[len*nr_vars+1:len*nr_vars+eliminate])
+            len += blen[i]
+            continue
+        end
         if bcf[len+1] == 0
             push!(basis, R(0))
         else

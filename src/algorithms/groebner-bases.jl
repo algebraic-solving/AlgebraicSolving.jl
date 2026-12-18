@@ -8,10 +8,11 @@ export groebner_basis, leading_monomials, eliminate
 Compute a Groebner basis of the ideal `I` w.r.t. to the product monomial ordering defined by two blocks
 w.r.t. the degree reverse lexicographical monomial ordering using Faugère's F4 algorithm. Hereby the first block includes
 the first `eliminate` variables.
+Over the integers a reduced strong Gröbner basis is computed.
 
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, the rationals and the integers are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -77,9 +78,10 @@ end
     groebner_basis(I::Ideal{T} where T <: MPolyRingElem, <keyword arguments>)
 
 Compute a Groebner basis of the ideal `I` w.r.t. to the degree reverse lexicographical monomial ordering using Faugère's F4 algorithm.
+Over the integers a reduced strong Gröbner basis is computed.
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, the rationals and the integers are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -154,11 +156,12 @@ end
 @doc Markdown.doc"""
     leading_monomials(I::Ideal{T}, <keyword arguments>) where {T <: MPolyRingElem}
 
-Compute the minimal generators of the leading monomial ideal of `I`
+Compute the minimal generators of the leading term ideal of `I`
 w.r.t. to the degree reverse lexicographical monomial ordering using
-Faugère's F4 algorithm.
+Faugère's F4 algorithm. Over the integers, these are the leading terms of
+the reduced strong Gröbner basis, with their coefficients.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, the rationals and the integers are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -202,7 +205,7 @@ function leading_monomials(
     end
 
     if haskey(I.gb, 0)
-        return [_leading_monomial(g, :degrevlex) for g in I.gb[0]]
+        return _leading_monomials_of_gb(I.gb[0])
     end
 
     return _core_leading_monomials(I, initial_hts = initial_hts, nr_thrds = nr_thrds,
@@ -222,7 +225,7 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 - `lens::Vector{Int32}`: vector of number of terms per generator.
 - `cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}}`: vector of coefficients of all generators, concatenated. When working over the rationals, the coefficients are given as pairs of numerators and denominators, i.e. `cfs[2*i-1]` is the numerator and `cfs[2*i]` the denominator of the `i`-th coefficient. Over prime fields, the input coefficients may be of type `Int32` or `Int64`, the coefficients of the returned basis are of type `Int64`.
 - `exps::Vector{Int32}`: vector of exponent vectors of all generators, concatenated.
-- `field_char::Int`: characteristic of the ground field, `0` for the rationals, `16` or `256` for `GF(16)` or `GF(256)`, whose coefficients are given as msolve's bytes (see `_convert_to_msolve`).
+- `field_char::Int`: characteristic of the ground field, `0` for the rationals and the integers, `16` or `256` for `GF(16)` or `GF(256)`, whose coefficients are given as msolve's bytes (see `_convert_to_msolve`).
 - `initial_hts::Int=17`: initial hash table size `log_2`.
 - `nr_thrds::Int=1`: number of threads for parallel linear algebra.
 - `max_nr_pairs::Int=0`: maximal number of pairs per matrix, only bounded by minimal degree if `0`.
@@ -234,6 +237,7 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 - `truncate_lifting::Int=0`: truncates the lifting process to given number of elements, only applicable when working over the rationals.
 - `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
 - `only_leading_monomials::Bool=false`: If `true` return only the minimal generators of the leading monomial ideal of the input ideal. This option is ignored `field_char` is positive.
+- `over_zz::Bool=false`: compute the reduced strong Gröbner basis over the integers, only with `field_char = 0`; the input coefficients are given as over the rationals, with all denominators `1`. msolve always returns the full reduced basis w.r.t. the elimination order, so `elim_full_basis`, `elim_drl`, `complete_reduction`, `truncate_lifting` and `only_leading_monomials` have no effect.
 ```
 
 **Note**: This is an internal function.
@@ -254,7 +258,12 @@ function _core_groebner_basis_array(
     truncate_lifting::Int=0,
     info_level::Int=0,
     only_leading_monomials::Bool=false, # option is ignored if `field_char != 0`
+    over_zz::Bool=false, # only with field_char == 0
     )::Tuple{Vector{Int32},Union{Vector{Int64},Vector{BigInt}},Vector{Int32}}
+
+    if over_zz && field_char != 0
+        error("Gröbner bases over the integers need field_char = 0.")
+    end
 
     nr_gens = length(lens)
     nr_vars = length(exps) ÷ sum(lens)
@@ -268,7 +277,20 @@ function _core_groebner_basis_array(
     gb_exp = Ref(Ptr{Cint}(0))
     gb_cf = Ref(Ptr{Cvoid}(0))
 
-    if field_char == 0
+    if over_zz
+        # reduced strong Gröbner basis, print_gb = 2: the full basis
+        nr_terms = ccall((:export_groebner_zz, libmsolve), Int,
+            (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
+                Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid},
+                Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
+            cglobal(:jl_malloc), gb_ld, gb_len, gb_exp, gb_cf, lens, exps, cfs,
+            elim_block_size, nr_vars, nr_gens, initial_hts, nr_thrds,
+            max_nr_pairs, 0, la_option, 2, info_level)
+        # on failure msolve has allocated nothing
+        if nr_terms == -1
+            error("msolve could not compute the Gröbner basis over the integers.")
+        end
+    elseif field_char == 0
         print_gb = only_leading_monomials ? 1 : 2
         nr_terms = ccall((:export_groebner_qq, libmsolve), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
@@ -341,6 +363,9 @@ function _core_groebner_basis(
     nr_vars     = nvars(R)
     nr_gens     = length(F)
     field_char  = Int(characteristic(R))
+    # characteristic 0 as QQ: over ZZ msolve computes a reduced strong
+    # Gröbner basis
+    over_zz     = base_ring(R) isa ZZRing
 
     mon_order       = 0
     elim_block_size = eliminate
@@ -380,7 +405,7 @@ function _core_groebner_basis(
         # over QQ msolve lifts only the elimination ideal unless asked
         elim_full_basis=(!intersect && eliminate > 0), elim_drl=elim_drl,
         complete_reduction=complete_reduction, truncate_lifting=truncate_lifting,
-        info_level=info_level)
+        info_level=info_level, over_zz=over_zz)
 
     jl_len, jl_cf, jl_exp = if isnothing(worker_pool)
         run_core_array()
@@ -396,14 +421,17 @@ function _core_groebner_basis(
         return I.gb[eliminate]
     end
 
-    if field_char == 0
+    if over_zz
+        jl_cf = ZZ.(jl_cf)
+    elseif field_char == 0
         jl_cf = QQ.(jl_cf)
     end
 
-    #  convert to basis, removing the eliminated variables if intersect
+    #  convert to basis, removing the eliminated variables if intersect;
+    #  normalizing by the leading coefficient would leave ZZ
     if field_char == 0
         basis = _convert_rational_array_to_abstract_algebra(
-            jl_ld, jl_len, jl_cf, jl_exp, R, normalize, intersect ? eliminate : 0)
+            jl_ld, jl_len, jl_cf, jl_exp, R, normalize && !over_zz, intersect ? eliminate : 0)
     else
         basis = _convert_finite_field_array_to_abstract_algebra(
             jl_ld, jl_len, jl_cf, jl_exp, R, intersect ? eliminate : 0, r)
@@ -414,6 +442,15 @@ function _core_groebner_basis(
         return isempty(basis) ? [R(0)] : basis
     I.gb[eliminate] = isempty(basis) ? [R(0)] : basis
     return I.gb[eliminate]
+end
+
+# leading monomials of a Gröbner basis w.r.t. degrevlex ordering; over ZZ the
+# leading terms with their coefficients, which generate the leading term ideal
+function _leading_monomials_of_gb(G::Vector{T}) where T <: MPolyRingElem
+    if base_ring(parent(first(G))) isa ZZRing
+        return [_leading_term(g, :degrevlex) for g in G]
+    end
+    return [_leading_monomial(g, :degrevlex) for g in G]
 end
 
 # compute leading monomials w.r.t. degrevlex ordering
@@ -431,13 +468,14 @@ function _core_leading_monomials(
     R  = first(F).parent
     field_char  = Int(characteristic(R))
 
-    if !iszero(field_char) # positive field characteristic -> just compute a GB
+    # positive field characteristic or ZZ -> just compute a GB
+    if !iszero(field_char) || base_ring(R) isa ZZRing
         gb = _core_groebner_basis(I, initial_hts = initial_hts,
                                   nr_thrds = nr_thrds,
                                   max_nr_pairs = max_nr_pairs,
                                   la_option = la_option,
                                   worker_pool = worker_pool)
-        return [_leading_monomial(g, :degrevlex) for g in gb]
+        return _leading_monomials_of_gb(gb)
     end
 
     lens, cfs, exps, nr_gens = _convert_to_msolve(F)

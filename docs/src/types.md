@@ -21,7 +21,8 @@ AlgebraicSolving implements functionality for ideals in multivariate polynomial 
 
 - a finite field of cardinality $p$ where $p$ is a prime number $<2^{52}$ (limited to $<2^{31} for some functions), or the finite field with $16$ or $256$ elements,
 - the field of rational numbers,
-- the field of rational fractions of a polynomial ring with base field the rational numbers.
+- the field of rational fractions of a polynomial ring with base field the rational numbers,
+- the ring of integers (Gröbner bases and leading terms only).
 
 ## Polynomial Rings
 

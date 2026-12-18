@@ -19,9 +19,9 @@ Pages = ["groebner-bases.md"]
 
 AlgebraicSolving allows to compute Gröbner bases for input generators over prime
 fields of characteristic smaller $2^{52}$, over the fields with $16$ and $256$
-elements, over the rationals w.r.t. the degree
-reverse lexicographical monomial order and over fields of rational fractions of
-polynomial rings w.r.t. the degree reverse lexicographical monomial order.
+elements, over the rationals, over fields of rational fractions of
+polynomial rings w.r.t. the degree reverse lexicographical monomial order and over the
+integers, where a strong Gröbner basis is computed.
 
 At the moment different variants of Faugère's F4 Algorithm are implemented as
 well as a signature based algorithm to compute Gröbner bases.

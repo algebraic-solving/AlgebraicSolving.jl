@@ -89,6 +89,10 @@ using Distributed
     I = AlgebraicSolving.Ideal([(x-1)*x, y-2, z-3])
     rat_sols = Vector{QQFieldElem}[[1, 2, 3], [0, 2, 3]]
     @test issetequal(rat_sols, rational_solutions(I))
+
+    # not over ZZ
+    R, (x,y) = polynomial_ring(ZZ,["x","y"])
+    @test_throws ErrorException real_solutions(AlgebraicSolving.Ideal([x-1, y+2]))
 end
 
 @testset "Algorithms -> Solvers (array interface)" begin

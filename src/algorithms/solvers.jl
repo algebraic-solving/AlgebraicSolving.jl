@@ -202,7 +202,8 @@ function _core_msolve(
 
     variable_names = map(string, R.S)
 
-    if field_char != 0
+    # ZZ has characteristic 0 too
+    if field_char != 0 || base_ring(R) isa ZZRing
         error("At the moment we only support the rationals as ground field.")
     end
     # convert Singular ideal to flattened arrays of ints

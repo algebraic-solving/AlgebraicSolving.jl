@@ -19,6 +19,11 @@ julia> dimension(I)
 """
 function dimension(I::Ideal{T}) where T <: MPolyRingElem
 
+    # over ZZ the leading monomials would give the dimension of the ideal
+    # over QQ, not the one of ZZ[x]/I
+    if base_ring(parent(I)) isa ZZRing
+        error("At the moment the dimension is not supported over the integers.")
+    end
     !isnothing(I.dim) && return I.dim
     gb = get!(I.gb, 0) do
         groebner_basis(I, complete_reduction = true)
@@ -61,6 +66,11 @@ end
 function _leading_monomial(p::MPolyRingElem, order::Symbol)
     lexp = _lead_exp_ord(p, order)
     return prod(gens(parent(p)) .^ lexp) 
+end
+
+function _leading_term(p::MPolyRingElem, order::Symbol)
+    lm = _leading_monomial(p, order)
+    return coeff(p, lm) * lm
 end
 
 function _lead_exp_ord(p::MPolyRingElem, order::Symbol)

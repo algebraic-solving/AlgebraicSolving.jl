@@ -29,6 +29,19 @@
     res = AlgebraicSolving._convert_to_msolve(F)
     res_qq =AlgebraicSolving.QQFieldElem[res[2][i] for i in 1:2:length(res[2])]
     @test AlgebraicSolving._convert_rational_array_to_abstract_algebra(Int32(3), res[1], res_qq, res[3], R) == F
+    # ZZ: as over QQ, with all denominators 1
+    R, (x,y,z) = polynomial_ring(ZZ,["x","y","z"], internal_ordering=:degrevlex)
+    F = [x^2+1-3, x*y-z, x*z^2-3*y^2]
+    cmp = (Int32[2, 2, 2], BigInt[1, 1, -2, 1, 1, 1, -1, 1, 1, 1, -3, 1], Int32[2, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 2, 0, 2, 0], 3)
+    @test AlgebraicSolving._convert_to_msolve(F) == cmp
+    res = AlgebraicSolving._convert_to_msolve(F)
+    res_zz = AlgebraicSolving.ZZRingElem[res[2][i] for i in 1:2:length(res[2])]
+    @test AlgebraicSolving._convert_rational_array_to_abstract_algebra(Int32(3), res[1], res_zz, res[3], R) == F
+    # eliminate = 1 removes the elements whose leading monomial involves x
+    F = [y^2-z, x*y-z, z^3-3*y]
+    res = AlgebraicSolving._convert_to_msolve(F)
+    res_zz = AlgebraicSolving.ZZRingElem[res[2][i] for i in 1:2:length(res[2])]
+    @test AlgebraicSolving._convert_rational_array_to_abstract_algebra(Int32(3), res[1], res_zz, res[3], R, false, 1) == [y^2-z, z^3-3*y]
     # GF(16) and GF(256): bit i of msolve's byte is the coefficient of r^i,
     # r a root of msolve's modulus; Nemo's GF(256) and the second GF(16)
     # below are not defined by msolve's modulus
