@@ -380,20 +380,18 @@ function _core_groebner_basis(
         jl_cf = QQ.(jl_cf)
     end
 
-    #  shall eliminated variables be removed?
-    if !intersect
-        eliminate = 0
-    end
-
-    #  convert to basis
+    #  convert to basis, removing the eliminated variables if intersect
     if field_char == 0
         basis = _convert_rational_array_to_abstract_algebra(
-            jl_ld, jl_len, jl_cf, jl_exp, R, normalize, eliminate)
+            jl_ld, jl_len, jl_cf, jl_exp, R, normalize, intersect ? eliminate : 0)
     else
         basis = _convert_finite_field_array_to_abstract_algebra(
-            jl_ld, jl_len, jl_cf, jl_exp, R, eliminate)
+            jl_ld, jl_len, jl_cf, jl_exp, R, intersect ? eliminate : 0)
     end
 
+    #  only the basis without eliminated variables belongs under the key eliminate, see groebner_basis
+    intersect && complete_reduction && !normalize && truncate_lifting == 0 ||
+        return isempty(basis) ? [R(0)] : basis
     I.gb[eliminate] = isempty(basis) ? [R(0)] : basis
     return I.gb[eliminate]
 end
