@@ -65,6 +65,19 @@ using Distributed
         x2^2 + 5*x2 + 4292493394837569
         ]
     @test G == H
+    # GF(16) and GF(256), also defined by other polynomials than msolve's
+    # moduli: x = a*y + 1/a, x^2 + y = a^2*(y^2 + y/a^2 + 1/a^4)
+    _, X = polynomial_ring(GF(2), "X")
+    for (K, a) in [finite_field(2, 4, "a"), finite_field(X^4 + X^3 + 1, "a"), finite_field(2, 8, "a")]
+        R, (x, y) = polynomial_ring(K, ["x", "y"])
+        I = AlgebraicSolving.Ideal([a*x + a^2*y + 1, x^2 + y])
+        G = groebner_basis(I)
+        H = MPolyRingElem[
+            x + a*y + inv(a)
+            y^2 + inv(a)^2*y + inv(a)^4
+            ]
+        @test G == H
+    end
     R, (x,y,z) = polynomial_ring(QQ,["x","y","z"], internal_ordering=:degrevlex)
     I = AlgebraicSolving.Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
     G = eliminate(I, 2)

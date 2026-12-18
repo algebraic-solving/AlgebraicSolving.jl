@@ -1,14 +1,74 @@
 
+# msolve's modulus of GF(q), q = 16 or 256 (src/neogb/gf2_ext.c in msolve),
+# evaluated at x
+function _msolve_modulus(q, x)
+    return q == 16 ? x^4 + x + 1 : x^8 + x^4 + x^3 + x + 1
+end
+
+@doc Markdown.doc"""
+    _msolve_modulus_root(K::Field)
+
+Return a root of msolve's modulus in `K` if `K` is GF(16) or GF(256),
+zero otherwise.
+
+msolve represents an element of GF(16) or GF(256) by a byte: bit `i` is the
+coefficient of `t^i` modulo `t^4+t+1`, resp. `t^8+t^4+t^3+t+1`. In Nemo `K`
+may be defined by another polynomial, so the conversions of coefficients map
+`t` to a root `r` of msolve's modulus in `K`. Any root gives an isomorphism,
+but the input and the output of one computation must be converted with the
+same root.
+
+**Note**: This is an internal function.
+"""
+function _msolve_modulus_root(K::Field)
+    if characteristic(K) != 2 || !(order(K) in (16, 256))
+        return zero(K)
+    end
+    _, t = polynomial_ring(K, "t")
+    return first(roots(_msolve_modulus(order(K), t)))
+end
+
+@doc Markdown.doc"""
+    _msolve_byte_table(r::FieldElem, K::Field)
+
+Return the vector of the elements of `K` = GF(16) or GF(256) ordered by
+msolve's bytes: entry `b+1` is the element with byte `b`, i.e. the sum of the
+`r^i` for the bits `i` set in `b`.
+
+Raise an error if `r` is not a root of msolve's modulus in `K`.
+
+**Note**: This is an internal function.
+"""
+function _msolve_byte_table(r::FieldElem, K::Field)
+    if parent(r) != K || characteristic(K) != 2 || !(order(K) in (16, 256))
+        error("A root of msolve's modulus must lie in the coefficient field GF(16) or GF(256).")
+    end
+    q = Int(order(K))
+    if !iszero(_msolve_modulus(q, r))
+        error("$(r) is not a root of msolve's modulus of GF($(q)).")
+    end
+    k = q == 16 ? 4 : 8
+    powers = [r^i for i in 0:k-1]
+    # isodd(b >> i): bit i of b is set
+    return [sum((powers[i+1] for i in 0:k-1 if isodd(b >> i)); init = zero(K)) for b in 0:q-1]
+end
+
 @doc Markdown.doc"""
     _convert_to_msolve(
-            F::Vector{T}) where T <: MPolyRingElem
+            F::Vector{T},
+            r::FieldElem = zero(base_ring(parent(first(F))))) where T <: MPolyRingElem
 
 Convert a vector of polynomials to input data for msolve.
+
+Over GF(16) and GF(256), `r` must be a root of msolve's modulus in the
+coefficient field (see `_msolve_modulus_root`), and the coefficients are
+converted to msolve's bytes. Over all other fields `r` must be zero.
 
 **Note**: This is an internal function.
 """
 function _convert_to_msolve(
-        F::Vector{T}) where T <: MPolyRingElem
+        F::Vector{T},
+        r::FieldElem = zero(base_ring(parent(first(F))))) where T <: MPolyRingElem
 
     R = parent(first(F))
     
@@ -18,8 +78,9 @@ function _convert_to_msolve(
     nr_terms   = sum(lens)
     field_char = characteristic(R)
 
-    if field_char >= 2^52 || degree(base_ring(R)) != 1
-        error("At the moment we only support prime fields up to prime characteristic < 2^52.")
+    # GF(16) and GF(256) only with a root r of msolve's modulus
+    if iszero(r) && (field_char >= 2^52 || degree(base_ring(R)) != 1)
+        error("At the moment we only support the rationals, prime fields of characteristic < 2^52, GF(16) and GF(256).")
     end
 
     lens = Int32[]
@@ -29,7 +90,19 @@ function _convert_to_msolve(
     else
         cfs = Int64[]
     end
-    if field_char == 0
+    if !iszero(r)
+        # GF(16) or GF(256): byte[c] is msolve's byte of c
+        table = _msolve_byte_table(r, base_ring(R))
+        byte  = Dict(table[b+1] => b for b in 0:length(table)-1)
+        for i in 1:nr_gens
+            if F[i] != R(0)
+                for cf in coefficients(F[i])
+                    push!(cfs, byte[cf])
+                end
+                push!(lens, length(F[i]))
+            end
+        end
+    elseif field_char == 0
         for i in 1:nr_gens
             if F[i] != R(0)
                 for cf in coefficients(F[i])
@@ -68,11 +141,16 @@ end
         bcf::Vector{Int64},
         bexp::Vector{Int32},
         R::MPolyRing,
-        eliminate::Int=0
+        eliminate::Int=0,
+        r::FieldElem=zero(coefficient_ring(R))
         )
 
 Converts a finite Gröbner basis computed internally via msolve
 to a vector of polynomials.
+
+Over GF(16) and GF(256), `r` must be the root of msolve's modulus with which
+the input was converted (see `_convert_to_msolve`). Over prime fields `r` must
+be zero.
 
 **Note**: This is an internal function.
 """
@@ -82,7 +160,8 @@ function _convert_finite_field_array_to_abstract_algebra(
         bcf::Vector{Int64},
         bexp::Vector{Int32},
         R::MPolyRing,
-        eliminate::Int=0
+        eliminate::Int=0,
+        r::FieldElem=zero(coefficient_ring(R))
         )
 
     if characteristic(R) == 0
@@ -92,6 +171,14 @@ function _convert_finite_field_array_to_abstract_algebra(
     nr_gens = bld
     nr_vars = nvars(R)
     CR      = coefficient_ring(R)
+
+    if iszero(r) && degree(CR) != 1
+        error("Over GF(16) and GF(256) a root of msolve's modulus is needed, other fields which are not prime are not supported.")
+    end
+    # GF(16) or GF(256): table[b+1] is the element with msolve's byte b
+    if !iszero(r)
+        table = _msolve_byte_table(r, CR)
+    end
 
     basis = (typeof(R(0)))[]
     #= basis = Vector{MPolyRingElem}(undef, bld) =#
@@ -114,7 +201,8 @@ function _convert_finite_field_array_to_abstract_algebra(
         else
             g  = MPolyBuildCtx(R)
             for j in 1:blen[i]
-                push_term!(g, CR(bcf[len+j]),
+                c = iszero(r) ? CR(bcf[len+j]) : table[bcf[len+j]+1]
+                push_term!(g, c,
                            convert(Vector{Int}, bexp[(len+j-1)*nr_vars+1:(len+j)*nr_vars]))
             end
             push!(basis, finish(g))

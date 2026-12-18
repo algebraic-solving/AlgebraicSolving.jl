@@ -18,8 +18,8 @@ Pages = ["hilbert.md"]
 ## Introduction
 
 AlgebraicSolving allows to compute the Hilbert series for the ideal spanned
-by given input generators over finite fields of characteristic smaller
-$2^{52}$ and over the rationals.
+by given input generators over prime fields of characteristic smaller
+than $2^{52}$, the finite fields with $16$ and $256$ elements and over the rationals.
 
 The underlying engine is provided by msolve.
 

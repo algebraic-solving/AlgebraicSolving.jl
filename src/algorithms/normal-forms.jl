@@ -118,6 +118,10 @@ function _core_normal_form(
     if !(is_probable_prime(field_char))
         error("At the moment we only supports finite fields.")
     end
+    # export_nf does not support GF(16) and GF(256)
+    if degree(base_ring(R)) != 1
+        error("At the moment we only support prime fields for normal forms.")
+    end
     # export_nf only takes 32-bit coefficients
     if field_char >= 2^31
         error("At the moment we only support prime characteristic < 2^31 for normal forms.")

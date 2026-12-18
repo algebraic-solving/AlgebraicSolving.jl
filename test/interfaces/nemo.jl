@@ -29,4 +29,24 @@
     res = AlgebraicSolving._convert_to_msolve(F)
     res_qq =AlgebraicSolving.QQFieldElem[res[2][i] for i in 1:2:length(res[2])]
     @test AlgebraicSolving._convert_rational_array_to_abstract_algebra(Int32(3), res[1], res_qq, res[3], R) == F
+    # GF(16) and GF(256): bit i of msolve's byte is the coefficient of r^i,
+    # r a root of msolve's modulus; Nemo's GF(256) and the second GF(16)
+    # below are not defined by msolve's modulus
+    _, X = polynomial_ring(GF(2), "X")
+    for (K, a) in [finite_field(2, 4, "a"), finite_field(X^4 + X^3 + 1, "a"),
+                   finite_field(2, 8, "a"), AlgebraicSolving.Nemo.Native.finite_field(2, 8, "a")]
+        R, (x,y,z) = polynomial_ring(K, ["x","y","z"], internal_ordering=:degrevlex)
+        r = AlgebraicSolving._msolve_modulus_root(K)
+        F = [x^2 + r*y + r^2 + 1, x*y + (r^3 + r)*z, x*z^2 + a*y^2 + 1]
+        res = AlgebraicSolving._convert_to_msolve(F, r)
+        @test res[2][1:5] == [1, 2, 5, 1, 10]
+        @test AlgebraicSolving._convert_finite_field_array_to_abstract_algebra(Int32(3), res[1], res[2], res[3], R, 0, r) == F
+        # a root is needed, and 1 is not a root of msolve's modulus
+        @test_throws ErrorException AlgebraicSolving._convert_to_msolve(F)
+        @test_throws ErrorException AlgebraicSolving._convert_to_msolve(F, one(K))
+        @test_throws ErrorException AlgebraicSolving._convert_finite_field_array_to_abstract_algebra(Int32(3), res[1], res[2], res[3], R)
+    end
+    # no root over prime fields
+    @test iszero(AlgebraicSolving._msolve_modulus_root(GF(2)))
+    @test iszero(AlgebraicSolving._msolve_modulus_root(GF(101)))
 end

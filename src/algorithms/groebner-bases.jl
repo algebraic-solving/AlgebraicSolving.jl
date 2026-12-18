@@ -11,7 +11,7 @@ the first `eliminate` variables.
 
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}` and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, and the rationals are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -79,7 +79,7 @@ end
 Compute a Groebner basis of the ideal `I` w.r.t. to the degree reverse lexicographical monomial ordering using Faugère's F4 algorithm.
 At the moment the underlying algorithm is based on variants of Faugère's F4 Algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}` and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, and the rationals are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -158,7 +158,7 @@ Compute the minimal generators of the leading monomial ideal of `I`
 w.r.t. to the degree reverse lexicographical monomial ordering using
 Faugère's F4 algorithm.
 
-**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}` and the rationals are supported.
+**Note**: At the moment only ground fields of characteristic `p`, `p` prime, `p < 2^{52}`, the fields `GF(16)` and `GF(256)`, and the rationals are supported.
 
 # Arguments
 - `I::Ideal{T} where T <: MPolyRingElem`: input generators.
@@ -222,7 +222,7 @@ Compute a Gröbner basis (or the minimal generators of the leading monomial idea
 - `lens::Vector{Int32}`: vector of number of terms per generator.
 - `cfs::Union{Vector{Int32},Vector{Int64},Vector{BigInt}}`: vector of coefficients of all generators, concatenated. When working over the rationals, the coefficients are given as pairs of numerators and denominators, i.e. `cfs[2*i-1]` is the numerator and `cfs[2*i]` the denominator of the `i`-th coefficient. Over prime fields, the input coefficients may be of type `Int32` or `Int64`, the coefficients of the returned basis are of type `Int64`.
 - `exps::Vector{Int32}`: vector of exponent vectors of all generators, concatenated.
-- `field_char::Int`: characteristic of the ground field, `0` for the rationals.
+- `field_char::Int`: characteristic of the ground field, `0` for the rationals, `16` or `256` for `GF(16)` or `GF(256)`, whose coefficients are given as msolve's bytes (see `_convert_to_msolve`).
 - `initial_hts::Int=17`: initial hash table size `log_2`.
 - `nr_thrds::Int=1`: number of threads for parallel linear algebra.
 - `max_nr_pairs::Int=0`: maximal number of pairs per matrix, only bounded by minimal degree if `0`.
@@ -356,8 +356,16 @@ function _core_groebner_basis(
         end
     end
 
+    # over GF(16) and GF(256) msolve takes the order of the field instead of
+    # the characteristic, and the coefficients are converted with a root r of
+    # msolve's modulus; over the other fields r is zero
+    r = _msolve_modulus_root(base_ring(R))
+    if !iszero(r)
+        field_char = Int(order(base_ring(R)))
+    end
+
     # nr_gens might change if F contains zero polynomials
-    lens, cfs, exps, nr_gens = _convert_to_msolve(F)
+    lens, cfs, exps, nr_gens = _convert_to_msolve(F, r)
 
     #  recheck if all input data is invalid
     if nr_gens == 0
@@ -398,7 +406,7 @@ function _core_groebner_basis(
             jl_ld, jl_len, jl_cf, jl_exp, R, normalize, intersect ? eliminate : 0)
     else
         basis = _convert_finite_field_array_to_abstract_algebra(
-            jl_ld, jl_len, jl_cf, jl_exp, R, intersect ? eliminate : 0)
+            jl_ld, jl_len, jl_cf, jl_exp, R, intersect ? eliminate : 0, r)
     end
 
     #  only the basis without eliminated variables belongs under the key eliminate, see groebner_basis
