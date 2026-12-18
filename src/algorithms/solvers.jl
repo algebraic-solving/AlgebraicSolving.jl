@@ -46,6 +46,183 @@ function _get_rational_parametrization(
 end
 
 @doc Markdown.doc"""
+    _convert_param_to_msolve(rp::RationalParametrization)
+
+Convert a rational parametrization to input data for msolve, the inverse of
+`_get_rational_parametrization`: return `lens::Vector{Int32}` and `cfs::Vector{BigInt}`.
+
+msolve's parametrization is `w(t) = 0`, `x_i = -v_i(t) / (c_i d(t))` for all
+variables but the last one, which is `t`, with integer polynomials `w`, `d`,
+`v_i` and nonzero integers `c_i`. `rp` stores `elim`, `denom` and
+`param[i] = -v_i / c_i` over QQ. So `w` is `elim` times the lcm of its
+denominators (same roots); with `D` the lcm of the denominators of `denom`,
+`d = D * denom` and `q_i = D * param[i]`, so that `x_i = q_i / d`; `c_i` is the
+lcm of the denominators of `q_i` and `v_i = -c_i * q_i`.
+
+`lens` holds the numbers of coefficients of `w` and `d`, then those of each
+`v_i` plus one; `cfs` the coefficients by increasing degrees, each `v_i`
+followed by `c_i`.
+
+Raises an error if `elim` is not square-free or not coprime with `denom`.
+
+**Note**: This is an internal function.
+"""
+function _convert_param_to_msolve(rp::RationalParametrization)
+    if length(rp.param) != length(rp.vars) - 1
+        error("A rational parametrization needs one polynomial for each variable but the last one.")
+    end
+    # msolve isolates the simple real roots of elim, where denom must not vanish
+    if iszero(rp.elim) || iszero(rp.denom) ||
+            degree(gcd(rp.elim, derivative(rp.elim))) > 0 ||
+            degree(gcd(rp.elim, rp.denom)) > 0
+        error("The eliminating polynomial of a rational parametrization must be square-free and coprime with the denominator.")
+    end
+
+    w = denominator(rp.elim) * rp.elim
+    D = denominator(rp.denom)
+    d = D * rp.denom
+
+    lens = Int32[degree(w) + 1, degree(d) + 1]
+    cfs  = BigInt[]
+    append!(cfs, [BigInt(numerator(coeff(w, i))) for i in 0:degree(w)])
+    append!(cfs, [BigInt(numerator(coeff(d, i))) for i in 0:degree(d)])
+    for p in rp.param
+        q = D * p
+        c = denominator(q)
+        v = -c * q
+        # degree(0) = -1: a zero polynomial only gives c
+        push!(lens, degree(v) + 2)
+        append!(cfs, [BigInt(numerator(coeff(v, i))) for i in 0:degree(v)])
+        push!(cfs, BigInt(c))
+    end
+
+    return lens, cfs
+end
+
+@doc Markdown.doc"""
+    _core_real_solutions_param_array(lens::Vector{Int32}, cfs::Vector{BigInt}, nr_vars::Int, last_var_added::Bool; <keyword arguments>)
+
+Isolate the real roots of a rational parametrization via msolve, without any
+Gröbner basis computation.
+
+Return the number `nb` of real roots and the ends of the isolating intervals
+of their coordinates, as two vectors `num` and `den`: coordinate `j` of root
+`i` lies in `[num[k] / 2^den[k], num[k+1] / 2^den[k+1]]` with
+`k = 2*((i-1)*n + j) - 1`, where `n` is the number of coordinates, see
+`last_var_added`. The coordinates are in the order of the variables of the
+parametrization.
+
+**Note**: The input is given as flattened arrays of integers, see
+`_convert_param_to_msolve`.
+
+# Arguments
+- `lens::Vector{Int32}`: numbers of coefficients of the eliminating polynomial and of the denominator, then those of each coordinate polynomial plus one.
+- `cfs::Vector{BigInt}`: coefficients of these polynomials by increasing degrees, each coordinate polynomial followed by its constant.
+- `nr_vars::Int`: number of variables of the parametrization.
+- `last_var_added::Bool`: whether msolve added the last variable for a linear form; its coordinate is not returned, so `n = nr_vars - 1`, otherwise `n = nr_vars`.
+- `precision::Int=32`: bit precision for the computed solutions.
+- `nr_thrds::Int=1`: number of threads.
+- `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
+
+**Note**: This is an internal function.
+"""
+function _core_real_solutions_param_array(
+        lens::Vector{Int32},
+        cfs::Vector{BigInt},
+        nr_vars::Int,
+        last_var_added::Bool;
+        precision::Int=32,
+        nr_thrds::Int=1,
+        info_level::Int=0
+        )::Tuple{Int,Vector{BigInt},Vector{Int32}}
+
+    nb  = Ref(Cint(0))
+    num = Ref(Ptr{Cvoid}(0))
+    den = Ref(Ptr{Cint}(0))
+
+    ret = ccall((:msolve_julia_real_roots_param, libmsolve), Cint,
+        (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cvoid}}, Ptr{Ptr{Cint}}, Cint,
+            Ptr{Cint}, Ptr{Cvoid}, Cint, Cint, Cint, Cint),
+        cglobal(:jl_malloc), nb, num, den, nr_vars,
+        lens, cfs, last_var_added, precision, nr_thrds, info_level)
+    # on invalid input msolve has allocated nothing
+    if ret == -1
+        error("msolve rejected the rational parametrization.")
+    end
+
+    # number of coordinates of each root
+    nr_sol_vars = last_var_added ? nr_vars - 1 : nr_vars
+    len = 2 * nb[] * nr_sol_vars
+    num_ptr = reinterpret(Ptr{BigInt}, num[])
+    jl_num = BigInt[deepcopy(unsafe_load(num_ptr, i)) for i in 1:len]
+    jl_den = len > 0 ? Vector{Int32}(Base.unsafe_wrap(Array, den[], len)) : Int32[]
+
+    ccall((:free_msolve_julia_real_roots, libmsolve), Nothing,
+        (Ptr{Nothing}, Ptr{Ptr{Cvoid}}, Ptr{Ptr{Cint}}, Int64, Int64),
+        cglobal(:jl_free), num, den, nb[], nr_sol_vars)
+
+    return Int(nb[]), jl_num, jl_den
+end
+
+# the isolating intervals returned by msolve as rational numbers, and their
+# midpoints: nb points with nr_coords coordinates each, coordinate j of point i
+# lies in [num[k] / 2^den[k], num[k+1] / 2^den[k+1]], k = 2*((i-1)*nr_coords + j) - 1
+function _intervals_to_solutions(
+        num::Vector{BigInt},
+        den::Vector{Int32},
+        nb::Int,
+        nr_coords::Int
+        )
+    inter_sols = Vector{Vector{Vector{QQFieldElem}}}(undef, nb)
+    sols = Vector{Vector{QQFieldElem}}(undef, nb)
+    k = 1
+    for i in 1:nb
+        inter_sols[i] = Vector{Vector{QQFieldElem}}(undef, nr_coords)
+        sols[i] = Vector{QQFieldElem}(undef, nr_coords)
+        for j in 1:nr_coords
+            lo = QQFieldElem(num[k]) >> Int64(den[k])
+            hi = QQFieldElem(num[k+1]) >> Int64(den[k+1])
+            inter_sols[i][j] = [lo, hi]
+            sols[i][j] = (lo + hi) >> 1
+            k += 2
+        end
+    end
+    return inter_sols, sols
+end
+
+# the real solutions of rp, as isolating intervals and their midpoints, in the
+# order of rp.vars without a variable added by msolve
+function _core_real_solutions(
+        rp::RationalParametrization;
+        precision::Int=32,
+        nr_thrds::Int=1,
+        info_level::Int=0,
+        worker_pool::Union{Nothing,AbstractWorkerPool}=nothing
+        )
+    # no solutions at all, as stored by _core_msolve
+    if isempty(rp.vars)
+        return Vector{Vector{QQFieldElem}}[], Vector{QQFieldElem}[]
+    end
+
+    lens, cfs = _convert_param_to_msolve(rp)
+    nr_vars = length(rp.vars)
+    # msolve added the last variable for a linear form
+    last_var_added = !isempty(rp.cfs_lf)
+
+    run_core_array = () -> _core_real_solutions_param_array(lens, cfs, nr_vars,
+        last_var_added; precision, nr_thrds, info_level)
+
+    nb, num, den = if isnothing(worker_pool)
+        run_core_array()
+    else
+        remotecall_fetch(run_core_array, worker_pool)
+    end
+
+    nr_coords = last_var_added ? nr_vars - 1 : nr_vars
+    return _intervals_to_solutions(num, den, nb, nr_coords)
+end
+
+@doc Markdown.doc"""
     _core_msolve_array(lens::Vector{Int32}, cfs::Union{Vector{Int32},Vector{BigInt}}, exps::Vector{Int32}, variable_names::Vector{String}, field_char::Int; <keyword arguments>)
 
 Compute a rational parametrization and the real solutions of the ideal via msolve.
@@ -450,6 +627,11 @@ end
 Given an ideal `I` with a finite solution set over the complex numbers, return
 the real roots of the ideal with a given precision (default 32 bits).
 
+If a rational parametrization of `I` is already known, e.g. from
+`rational_parametrization(I)`, the real roots are computed from it, without a
+Gröbner basis computation (see `real_solutions(rp::RationalParametrization)`).
+The real roots are cached for the precision of the last call.
+
 **Note**: At the moment only QQ is supported as ground field. If the dimension of the ideal
 is greater than zero an ErrorException is thrown.
 
@@ -501,19 +683,93 @@ function real_solutions(
         worker_pool::Union{Nothing,AbstractWorkerPool}=nothing, # worker pool for parallel computation
         )
 
-    isdefined(I, :real_sols) ||
-    _core_msolve(I,
-                 initial_hts = initial_hts,
-                 nr_thrds = nr_thrds,
-                 max_nr_pairs = max_nr_pairs,
-                 la_option = la_option,
-                 info_level = info_level,
-                 precision = precision,
-                 worker_pool = worker_pool)
+    # solutions are cached for one precision
+    if !(isdefined(I, :real_sols) && I.real_sols_prec == precision)
+        # a curve parametrization is no help, _core_msolve raises the error
+        if isdefined(I, :rat_param) && I.rat_param isa RationalParametrization
+            # no Gröbner basis needed
+            rp = I.rat_param
+            inter_sols, sols = _core_real_solutions(rp,
+                                                    precision = precision,
+                                                    nr_thrds = nr_thrds,
+                                                    info_level = info_level,
+                                                    worker_pool = worker_pool)
+            # from the order of rp.vars to the one of the ring
+            perm = indexin(parent(I).S, rp.vars)
+            I.inter_sols = [s[perm] for s in inter_sols]
+            I.real_sols = [s[perm] for s in sols]
+        else
+            _core_msolve(I,
+                         initial_hts = initial_hts,
+                         nr_thrds = nr_thrds,
+                         max_nr_pairs = max_nr_pairs,
+                         la_option = la_option,
+                         info_level = info_level,
+                         precision = precision,
+                         worker_pool = worker_pool)
+        end
+        I.real_sols_prec = precision
+    end
 
     if interval
         return I.inter_sols
     else
         return I.real_sols
+    end
+end
+
+@doc Markdown.doc"""
+    real_solutions(rp::RationalParametrization, <keyword arguments>)
+
+Given a rational parametrization `rp` of a finite set of points, e.g. computed by
+`rational_parametrization`, return the real points with a given precision (default
+32 bits).
+
+# Arguments
+- `rp::RationalParametrization`: rational parametrization, its eliminating polynomial must be square-free and coprime with its denominator.
+- `nr_thrds::Int=1`: number of threads.
+- `info_level::Int=0`: info level printout: off (`0`, default), summary (`1`), detailed (`2`).
+- `precision::Int=32`: bit precision for the computed solutions.
+- `interval::Bool=false`: return real solutions as intervals.
+- `worker_pool::Union{Nothing,AbstractWorkerPool}=nothing`: if not `nothing`, isolate the real roots on a worker from this pool.
+
+# Examples
+```jldoctest
+julia> using AlgebraicSolving
+
+julia> R,(x1,x2,x3) = polynomial_ring(QQ, ["x1","x2","x3"])
+(Multivariate polynomial ring in 3 variables over QQ, QQMPolyRingElem[x1, x2, x3])
+
+julia> I = Ideal([x1+2*x2+2*x3-1, x1^2+2*x2^2+2*x3^2-x1, 2*x1*x2+2*x2*x3-x2])
+QQMPolyRingElem[x1 + 2*x2 + 2*x3 - 1, x1^2 - x1 + 2*x2^2 + 2*x3^2, 2*x1*x2 + 2*x2*x3 - x2]
+
+julia> rp = rational_parametrization(I);
+
+julia> real_solutions(rp)
+4-element Vector{Vector{QQFieldElem}}:
+ [93060420424907679169//147573952589676412928, 46530210212453839585//147573952589676412928, -88883072821582797530965783211247430893//680564733841876926926749214863536422912]
+ [1, 0, 0]
+ [33431538937672103341//147573952589676412928, 16715769468836051671//147573952589676412928, 186106606227565215663358528191752634167//680564733841876926926749214863536422912]
+ [12297829382473034411//36893488147419103232, 0, 12297829382473034411//36893488147419103232]
+```
+"""
+function real_solutions(
+        rp::RationalParametrization;          # rational parametrization
+        nr_thrds::Int=1,                      # number of threads
+        info_level::Int=0,                    # info level for print outs
+        precision::Int=32,                    # precision of the solution set
+        interval::Bool=false,                 # return real solutions as intervals
+        worker_pool::Union{Nothing,AbstractWorkerPool}=nothing, # worker pool for parallel computation
+        )
+
+    inter_sols, sols = _core_real_solutions(rp,
+                                            precision = precision,
+                                            nr_thrds = nr_thrds,
+                                            info_level = info_level,
+                                            worker_pool = worker_pool)
+    if interval
+        return inter_sols
+    else
+        return sols
     end
 end

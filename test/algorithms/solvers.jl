@@ -54,6 +54,9 @@ using Distributed
     @test I.rat_param.param[1] == p1
     @test I.rat_param.param[2] == p2
     @test I.rat_param.param[3] == p3
+    # the same real solutions from the parametrization
+    @test issetequal(sols, real_solutions(param))
+    @test issetequal(inter_sols, real_solutions(param, interval=true))
 
     I = AlgebraicSolving.Ideal([x1^2-x2, x1*x3-x4, x2*x4-12, x4^3-x3^2])
     real_solutions(I)
@@ -79,6 +82,10 @@ using Distributed
         [-1, 0],
         [1, 0]
             ]
+    @test issetequal(sols, real_solutions(I))
+    # the same from the cached parametrization, in the order [y, x]
+    I = AlgebraicSolving.Ideal([x^2-1, y])
+    @test rational_parametrization(I).vars == [:y, :x]
     @test issetequal(sols, real_solutions(I))
 
     I = AlgebraicSolving.Ideal([x^2-1, y^2])

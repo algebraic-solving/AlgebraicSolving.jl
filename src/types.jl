@@ -57,6 +57,8 @@ mutable struct Ideal{T <: MPolyRingElem}
     gb::Dict{Int, Vector{T}}
     inter_sols::Vector{Vector{Vector{QQFieldElem}}}
     real_sols::Vector{Vector{QQFieldElem}}
+    # precision of cached inter_sols and real_sols
+    real_sols_prec::Union{Int, Nothing}
     rat_sols::Vector{Vector{QQFieldElem}}
     rat_param::Union{RationalParametrization, CurveRationalParametrization}
 
@@ -66,6 +68,7 @@ mutable struct Ideal{T <: MPolyRingElem}
         I.gb   = Dict()
         I.dim  = nothing
         I.deg  = nothing
+        I.real_sols_prec = nothing
         return I
     end
 end
