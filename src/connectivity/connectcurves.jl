@@ -174,7 +174,7 @@ function curve_graph(I::Ideal{P}, args...; generic::Union{ZZRingElem, Int64} = 0
         if C isa AbstractVector
             C_param =  [ isnothing(lfs) ? rational_parametrization(c) : param_use_lfs(c, u_lfs, new_RS[end-1]) for c in C ]
         elseif C isa AbstractDict
-            C_param = Dict( k => isnothing(lfs) ? rational_parametrization(c) : param_use_lfs(c, u_lfs, new_RS[end-1]) for (k, c) in C_param)
+            C_param = Dict( k => isnothing(lfs) ? rational_parametrization(c) : param_use_lfs(c, u_lfs, new_RS[end-1]) for (k, c) in C)
         else
            error("Control points C must be a Vector or Dict of Ideals.")
         end
