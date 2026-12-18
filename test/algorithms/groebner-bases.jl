@@ -69,6 +69,18 @@ using Distributed
         -x*w + y*z
     ]
     @test G == H
+    H_full = MPolyRingElem[
+        y*z - x*w
+        d*z - w
+        d*x - y
+        b + c*x - z
+        a*c - x
+    ]
+    for drl in 0:1
+        J = AlgebraicSolving.Ideal([x - a*c, y - a*c*d, z - a*c^2 - b, w - a*c^2*d - b*d])
+        @test groebner_basis(J, eliminate=4, intersect=false, elim_drl=drl) == H_full
+        @test eliminate(J, 4, elim_drl=drl) == H
+    end
 
 		# issue 113
 		R, (u1,u2,u3,u4,u5,u6,u7,u8,u9,l1,l2,l3,l4,l5,l6,l7,l8,l9,l10,l11,l12,l13,l14,l15,l16,l17,l18,x1,x2) = polynomial_ring(QQ, [:u1, :u2, :u3, :u4, :u5, :u6, :u7, :u8, :u9, :l1, :l2, :l3, :l4, :l5, :l6, :l7, :l8, :l9, :l10, :l11, :l12, :l13, :l14, :l15, :l16, :l17, :l18, :x1, :x2])
