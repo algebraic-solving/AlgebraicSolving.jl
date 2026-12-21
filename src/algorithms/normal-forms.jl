@@ -118,6 +118,14 @@ function _core_normal_form(
     if !(is_probable_prime(field_char))
         error("At the moment we only supports finite fields.")
     end
+    # export_nf does not support GF(16) and GF(256)
+    if degree(base_ring(R)) != 1
+        error("At the moment we only support prime fields for normal forms.")
+    end
+    # export_nf only takes 32-bit coefficients
+    if field_char >= 2^31
+        error("At the moment we only support prime characteristic < 2^31 for normal forms.")
+    end
 
     #= first get a degree reverse lexicographical Gröbner basis for I =#
     if !haskey(I.gb, 0)
@@ -140,6 +148,9 @@ function _core_normal_form(
     # convert ideal to flattened arrays of ints
     tbr_lens, tbr_cfs, tbr_exps = _convert_to_msolve(F)
     bs_lens, bs_cfs, bs_exps    = _convert_to_msolve(G)
+    # export_nf takes and returns 32-bit coefficients
+    tbr_cfs32 = Vector{Int32}(tbr_cfs)
+    bs_cfs32  = Vector{Int32}(bs_cfs)
 
     nf_ld  = Ref(Cint(0))
     nf_len = Ref(Ptr{Cint}(0))
@@ -151,7 +162,7 @@ function _core_normal_form(
         Cint, Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, Cint, Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid},
         Cint, Cint, Cint, Cint, Cint, Cint, Cint),
         cglobal(:jl_malloc), nf_ld, nf_len, nf_exp, nf_cf, tbr_nr_gens, tbr_lens, tbr_exps,
-        tbr_cfs, bs_nr_gens, bs_lens, bs_exps, bs_cfs, field_char, 0, 0, nr_vars, is_gb,
+        tbr_cfs32, bs_nr_gens, bs_lens, bs_exps, bs_cfs32, field_char, 0, 0, nr_vars, is_gb,
         nr_thrds, info_level)
 
     # convert to julia array, also give memory management to julia
@@ -159,7 +170,7 @@ function _core_normal_form(
     jl_len  = Base.unsafe_wrap(Array, nf_len[], jl_ld)
     jl_exp  = Base.unsafe_wrap(Array, nf_exp[], nr_terms*nr_vars)
     ptr     = reinterpret(Ptr{Int32}, nf_cf[])
-    jl_cf   = Base.unsafe_wrap(Array, ptr, nr_terms)
+    jl_cf   = Vector{Int64}(Base.unsafe_wrap(Array, ptr, nr_terms))
 
     basis = _convert_finite_field_array_to_abstract_algebra(
                 jl_ld, jl_len, jl_cf, jl_exp, R, 0)

@@ -19,9 +19,10 @@ Pages = ["types.md"]
 
 AlgebraicSolving implements functionality for ideals in multivariate polynomial rings with coefficients in 
 
-- a finite field of cardinality $p$ where $p$ is a prime number $<2^{31}$,
+- a finite field of cardinality $p$ where $p$ is a prime number $<2^{52}$ (limited to $<2^{31} for some functions), or the finite field with $16$ or $256$ elements,
 - the field of rational numbers,
-- the field of rational fractions of a polynomial ring with base field the rational numbers.
+- the field of rational fractions of a polynomial ring with base field the rational numbers,
+- the ring of integers (Gröbner bases and leading terms only).
 
 ## Polynomial Rings
 
@@ -69,9 +70,10 @@ computational algebra more effective. Assume that `T <: MPolyRingElem`, then
   * `inter_sols::Vector{Vector{Vector{QQFieldElem}}}`: intervals with rational
     endpoints, containing the real solutions of the system (if `dim=0`);
   * `real_sols::Vector{Vector{QQFieldElem}}`: midpoints of the above intervals;
+  * `real_sols_prec::Int`: bit precision of the above real solutions (`Nothing` if unknown);
   * `rat_sols::Vector{Vector{QQFieldElem}}`: rational solutions of the system
     (if `dim=0`).
-  * `rat_param::Union{RationalParametrization, RationalCurveParametrization}`:
+  * `rat_param::Union{RationalParametrization, CurveRationalParametrization}`:
     rational parametrization encoding the complex solution set of the Ideal (see
     below).
 
@@ -95,7 +97,7 @@ subsequent computations.
 ### Zero-dimensionnal parametrizations: finite set of points (see also [there](https://msolve.lip6.fr/downloads/msolve-tutorial.pdf#section.6))
 
 A *zero-dimensional parametrization* $\mathscr{P}$ with
-coefficients in a field $\mathbb{Q}$ consists of:
+coefficients in a field $\mathbb{K}$ consists of:
 * polynomials $(w, w', v_1, \ldots, v_n)$ in $\mathbb{K}[t]$ where $t$ is
   a new variable and such that
   *  $w$ is a monic square-free polynomial;
@@ -110,13 +112,15 @@ Such a data-structure encodes the following finite set of points
 According to this definition, the roots of $w$ are exactly the
 values taken by $l$ on this set.
 
-The type `RationalParametrization` therefore caches the following attributes:
+The type `RationalParametrization{P}`, where `P` is the type of univariate
+polynomials over $\mathbb{K}$ (e.g. `QQPolyRingElem` over the rationals),
+therefore caches the following attributes:
   * `vars::Vector{Symbol}`: variables used for the parametrization the last one playing the role of the above $t$
   (hence, maybe with one more variable than the ones given as input);
   * `cfs_lf::Vector{ZZRingElem}`: coefficients on the linear form $l$ (when variables are added);
-  * `elim::QQPolyRingElem`: elimination polynomial $w$ ;
-  * `denom::QQPolyRingElem`: denominator polynomial (usually $w'$);
-  * `param::Vector{QQPolyRingElem}`: numerators $\rho_i$'s.
+  * `elim::P`: elimination polynomial $w$ ;
+  * `denom::P`: denominator polynomial (usually $w'$);
+  * `param::Vector{P}`: numerators $\rho_i$'s.
 
 See the documentation of the [`rational_parametrization`](@ref) function for further details.
 
