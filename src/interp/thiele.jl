@@ -1,11 +1,3 @@
-struct ThieleError <: Exception
-    msg::String
-end
-
-Base.show(io::IO, e::ThieleError) = print(io, "ThieleError: ", e.msg)
-
-struct ThieleDivideError <: Exception end
-
 @doc Markdown.doc"""
     thiele(R::QQPolyRing, bb::Function; <keyword arguments>)
 

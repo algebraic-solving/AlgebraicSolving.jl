@@ -15,3 +15,36 @@ struct UnluckyPointError <: Exception
 end
 
 Base.show(io::IO, e::UnluckyPointError) = print(io, "UnluckyPointError: ", e.msg)
+
+@doc Markdown.doc"""
+    ThieleError(msg::String)
+
+Thrown by `thiele` when it runs out of retries, fails to compute the
+interpolating formula, or fails verification.
+"""
+struct ThieleError <: Exception
+    msg::String
+end
+
+Base.show(io::IO, e::ThieleError) = print(io, "ThieleError: ", e.msg)
+
+@doc Markdown.doc"""
+    ThieleDivideError()
+
+Internal exception thrown while computing a reciprocal difference in `thiele`
+when its denominator vanishes. It is handled within `thiele`.
+"""
+struct ThieleDivideError <: Exception end
+
+@doc Markdown.doc"""
+    CuytLeeError(msg::String)
+
+Thrown by `_estimate_total_degree` or `cuyt_lee_shifted` when their retry
+limits are reached, and by `cuyt_lee` when interpolation fails after all
+allowed shifts.
+"""
+struct CuytLeeError <: Exception
+    msg::String
+end
+
+Base.show(io::IO, e::CuytLeeError) = print(io, "CuytLeeError: ", e.msg)

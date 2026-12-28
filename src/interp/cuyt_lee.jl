@@ -2,12 +2,6 @@ mutable struct Atomic{T}
     @atomic x::T
 end
 
-struct CuytLeeError <: Exception
-    msg::String
-end
-
-Base.show(io::IO, e::CuytLeeError) = print(io, "CuytLeeError: ", e.msg)
-
 @doc Markdown.doc"""
     _random_point(n::Int)
 
