@@ -45,7 +45,7 @@ function _estimate_total_degree(
                 break
             end
         catch e
-            if isa(e, ThieleError) || isa(e, UnluckyPointError)
+            if isa(e, ThieleError)
                 failures += 1
                 if failures >= retry
                     throw(CuytLeeError("Failed to estimate the total degree: univariate interpolation failed on $(retry) consecutive random lines. Last error: $(sprint(showerror, e))"))
@@ -119,7 +119,7 @@ function cuyt_lee_shifted(
             try
                 f = thiele(R_z, k -> bb(k .* cur); retry=retry, show_progress=show_progress, offset=offset)
             catch e
-                if isa(e, BoundsError) || isa(e, ThieleError) || isa(e, UnluckyPointError)
+                if isa(e, ThieleError)
                     return false
                 else
                     rethrow(e)
