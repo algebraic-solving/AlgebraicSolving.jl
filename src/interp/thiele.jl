@@ -134,11 +134,15 @@ function thiele(
         yᵢ = try
             bb(xᵢ)
         catch e
-            if (isa(e, DivideError) || isa(e, UnluckyPointError)) && failures + 1 < retry
+            if isa(e, DivideError) || isa(e, UnluckyPointError)
                 failures += 1
+                if failures >= retry
+                    throw(ThieleError("Verification failed. Last error: $(sprint(showerror, e))"))
+                end
                 continue
+            else
+                rethrow(e)
             end
-            throw(ThieleError("Verification failed."))
         end
         break
     end
