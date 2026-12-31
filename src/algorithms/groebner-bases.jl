@@ -312,7 +312,7 @@ function _core_groebner_basis_array(
             cfs = convert(Vector{Int32}, cfs)
         end
         # print_gb = 2: the full basis, lift_matrix = 0 (msolve's default)
-        nr_terms = ccall((:export_lex_groebner, libmsolve), Int,
+        nr_terms = @_no_finalizers ccall((:export_lex_groebner, libmsolve), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
                 Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid},
                 Cuint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
@@ -328,7 +328,7 @@ function _core_groebner_basis_array(
         end
     elseif over_zz
         # reduced strong Gröbner basis, print_gb = 2: the full basis
-        nr_terms = ccall((:export_groebner_zz, libmsolve), Int,
+        nr_terms = @_no_finalizers ccall((:export_groebner_zz, libmsolve), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
                 Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid},
                 Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
@@ -341,7 +341,7 @@ function _core_groebner_basis_array(
         end
     elseif field_char == 0
         print_gb = only_leading_monomials ? 1 : 2
-        nr_terms = ccall((:export_groebner_qq, libmsolve), Int,
+        nr_terms = @_no_finalizers ccall((:export_groebner_qq, libmsolve), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
                 Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, Cint, Cint, Cint, Cint, Cint, Cint,
                 Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint, Cint),
@@ -352,7 +352,7 @@ function _core_groebner_basis_array(
         # export_f4_64 takes and returns 32-bit coefficients for p < 2^31,
         # 64-bit ones otherwise
         cfs = convert(Vector{field_char < 2^31 ? Int32 : Int64}, cfs)
-        nr_terms = ccall((:export_f4_64, libneogb), Int,
+        nr_terms = @_no_finalizers ccall((:export_f4_64, libneogb), Int,
             (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
                 Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, UInt64, Cint, Cint, Cint, Cint, Cint,
                 Cint, Cint, Cint, Cint, Cint, Cint, Cint),

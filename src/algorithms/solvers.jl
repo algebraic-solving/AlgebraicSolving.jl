@@ -148,7 +148,7 @@ function _core_real_solutions_param_array(
     num = Ref(Ptr{Cvoid}(0))
     den = Ref(Ptr{Cint}(0))
 
-    ret = ccall((:msolve_julia_real_roots_param, libmsolve), Cint,
+    ret = @_no_finalizers ccall((:msolve_julia_real_roots_param, libmsolve), Cint,
         (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cvoid}}, Ptr{Ptr{Cint}}, Cint,
             Ptr{Cint}, Ptr{Cvoid}, Cint, Cint, Cint, Cint),
         cglobal(:jl_malloc), nb, num, den, nr_vars,
@@ -305,7 +305,7 @@ function _core_msolve_array(
     sols_num = Ref(Ptr{Cvoid}(0))
     sols_den = Ref(Ptr{Cint}(0))
 
-    ccall((:msolve_julia, libmsolve), Cvoid,
+    @_no_finalizers ccall((:msolve_julia, libmsolve), Cvoid,
         (Ptr{Nothing}, Ptr{Cint}, Ptr{Cint}, Ptr{Cint}, Ptr{Cint},
             Ptr{Ptr{Cint}}, Ptr{Ptr{Ptr{Cchar}}}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cint}, Ptr{Cvoid}, Ptr{Ptr{Cint}},
             Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, Ptr{Ptr{Cchar}}, Ptr{Cchar}, Cint, Cint,

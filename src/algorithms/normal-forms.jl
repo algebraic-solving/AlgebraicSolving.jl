@@ -157,7 +157,7 @@ function _core_normal_form(
     nf_exp = Ref(Ptr{Cint}(0))
     nf_cf  = Ref(Ptr{Cvoid}(0))
 
-    nr_terms  = ccall((:export_nf, libneogb), Int,
+    nr_terms  = @_no_finalizers ccall((:export_nf, libneogb), Int,
         (Ptr{Nothing}, Ptr{Cint}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cint}}, Ptr{Ptr{Cvoid}},
         Cint, Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid}, Cint, Ptr{Cint}, Ptr{Cint}, Ptr{Cvoid},
         Cint, Cint, Cint, Cint, Cint, Cint, Cint),

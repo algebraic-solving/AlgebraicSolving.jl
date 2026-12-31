@@ -63,3 +63,32 @@
     @test iszero(AlgebraicSolving._msolve_modulus_root(GF(2)))
     @test iszero(AlgebraicSolving._msolve_modulus_root(GF(101)))
 end
+
+# an object only reachable from holder, whose finalizer sets flag
+function _finalizable_in!(holder::Ref{Any}, flag::Ref{Bool})
+    holder[] = finalizer(_ -> (flag[] = true), Ref(0))
+    return nothing
+end
+
+@testset "Interfaces -> no finalizers during msolve calls" begin
+    # finalizers of Nemo's integers re-enter FLINT, so they must not run
+    # during a call into msolve, see @_no_finalizers
+    holder, flag = Ref{Any}(nothing), Ref(false)
+    _finalizable_in!(holder, flag)
+    AlgebraicSolving.@_no_finalizers begin
+        holder[] = nothing
+        GC.gc()
+        @test !flag[]
+    end
+    # run once the call returns
+    @test flag[]
+    # finalizers are enabled again when the call throws
+    @test_throws ErrorException AlgebraicSolving.@_no_finalizers error("msolve failed")
+    flag[] = false
+    _finalizable_in!(holder, flag)
+    holder[] = nothing
+    GC.gc()
+    @test flag[]
+    # the value of the call is returned
+    @test AlgebraicSolving.@_no_finalizers(1 + 1) == 2
+end

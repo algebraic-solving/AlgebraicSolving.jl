@@ -1,4 +1,36 @@
 
+@doc Markdown.doc"""
+    @_no_finalizers ccall(...)
+
+Evaluate a call into msolve without running finalizers on the current task.
+
+msolve shares FLINT with Nemo, which routes FLINT's and GMP's memory
+functions to Julia's allocator: an allocation inside msolve may trigger a
+garbage collection, and the finalizers of Nemo's integers and rationals then
+re-enter FLINT. FLINT's pool of integers is not reentrant: when
+`_fmpz_new_mpz` grows its array, the array is reallocated before the new
+pointer is stored, so a finalizer calling `_fmpz_clear_mpz` there writes to
+and reallocates the freed array. This corrupts the heap, e.g. in the
+extraction of real roots of msolve >= 0.12, which reads the coefficients of
+the parametrization as FLINT integers.
+
+The garbage collector still runs; the finalizers it finds are run once the
+call returns. FLINT's pool is local to each thread, so finalizers running on
+other threads do no harm.
+
+**Note**: This is an internal macro.
+"""
+macro _no_finalizers(ex)
+    quote
+        GC.enable_finalizers(false)
+        try
+            $(esc(ex))
+        finally
+            GC.enable_finalizers(true)
+        end
+    end
+end
+
 # msolve's modulus of GF(q), q = 16 or 256 (src/neogb/gf2_ext.c in msolve),
 # evaluated at x
 function _msolve_modulus(q, x)
