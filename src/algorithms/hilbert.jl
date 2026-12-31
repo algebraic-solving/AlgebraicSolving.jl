@@ -29,6 +29,11 @@ julia> hilbert_series(I)
 """
 function hilbert_series(I::Ideal{T}; use_mdd = false) where T <: MPolyRingElem
 
+    # over ZZ the leading monomials would give the Hilbert series of the
+    # ideal over QQ, not the one of ZZ[x]/I
+    if base_ring(parent(I)) isa ZZRing
+        error("At the moment Hilbert series are not supported over the integers.")
+    end
     lms = leading_monomials(I)
     lead_exps = [_lead_exp_ord(lm, :degrevlex) for lm in lms]
     if use_mdd

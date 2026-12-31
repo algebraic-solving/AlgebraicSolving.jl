@@ -55,6 +55,75 @@ using Distributed
         x2^2 + 5*x2 + 3802951800684688204490109616153//4
         ]
     @test G == H
+    # the same generators modulo the largest prime below 2^52 (64-bit
+    # coefficients), basis computed with msolve -g 2
+    R, (x1, x2) = polynomial_ring(GF(4503599627370449), ["x1", "x2"])
+    I = AlgebraicSolving.Ideal([3*x1^2 + ZZRingElem(2)^100, 2*x1*x2 + 5*x1 + ZZRingElem(2)^100])
+    G = groebner_basis(I)
+    H = MPolyRingElem[
+        x1 + 1501199875790149*x2 + 1501199875790148
+        x2^2 + 5*x2 + 4292493394837569
+        ]
+    @test G == H
+    # GF(16) and GF(256), also defined by other polynomials than msolve's
+    # moduli: x = a*y + 1/a, x^2 + y = a^2*(y^2 + y/a^2 + 1/a^4)
+    _, X = polynomial_ring(GF(2), "X")
+    for (K, a) in [finite_field(2, 4, "a"), finite_field(X^4 + X^3 + 1, "a"), finite_field(2, 8, "a")]
+        R, (x, y) = polynomial_ring(K, ["x", "y"])
+        I = AlgebraicSolving.Ideal([a*x + a^2*y + 1, x^2 + y])
+        G = groebner_basis(I)
+        H = MPolyRingElem[
+            x + a*y + inv(a)
+            y^2 + inv(a)^2*y + inv(a)^4
+            ]
+        @test G == H
+    end
+    # reduced strong Gröbner bases over ZZ, computed with msolve -g 2
+    R, (x, y) = polynomial_ring(ZZ, ["x", "y"])
+    I = AlgebraicSolving.Ideal([2*x, 3*y])
+    @test groebner_basis(I) == MPolyRingElem[3*y, 2*x, x*y]
+    # input_files/quadrics3-zz.ms, output_files/quadrics3-zz.g2.res in msolve
+    R, (x, y, z) = polynomial_ring(ZZ, ["x", "y", "z"], internal_ordering=:degrevlex)
+    I = AlgebraicSolving.Ideal([6*x^2 + 4*y*z - 3, 10*x*y - 15*z^2 + 2, 9*y^2 + 12*x*z - 5])
+    G = groebner_basis(I)
+    H = MPolyRingElem[
+        9*y^2 + 12*x*z - 5
+        10*x*y - 15*z^2 + 2
+        6*x^2 + 4*y*z - 3
+        55*y*z^2 - 50*x - 18*y + 60*z
+        165*x*z^2 - 54*x - 135*y + 100*z
+        y^2*z - 72*x*z^2 + 24*x + 60*y - 45*z
+        x*y^2 - 7*y*z^2 + 5*x + 2*y - 6*z
+        2*x^2*y - 69*x*z^2 + 22*x + 54*y - 40*z
+        2*x^3 - 2*x*y*z - 55*x*z^2 + 5*z^3 + 17*x + 45*y - 34*z
+        165*z^4 + 2*x^2 + 4*x*y + 120*x*z + 68*y*z - 82*z^2 - 43
+        5*x*y*z^2 + 75*z^4 - 2*x^2 + 2*x*y + 60*x*z + 32*y*z - 40*z^2 - 20
+        3*x^2*z^2 + 2*y*z^3 + 5*x*y - 9*z^2 + 1
+        x^2*y*z^2 + 48*x*z^4 - 16*x*z^2 - 13*y*z^2 + 30*z^3 - 25*x - 9*y + 30*z
+        x^3*z^2 - x*y*z^3 + 55*x*z^4 - 80*z^5 + x^2*y + 2*x^2*z - 2*x*y*z + 52*x*z^2 - 22*y*z^2 + 74*z^3 - 93*x - 126*y + 160*z
+        ]
+    @test G == H
+    # normalize has no effect over ZZ
+    @test groebner_basis(I, normalize=true) == H
+    # the same with msolve -e 1 -g 2: the full basis w.r.t. the elimination
+    # order, its first 10 elements form the basis of the elimination ideal
+    H_full = MPolyRingElem[
+        1375*y^2*z + 660*y*z^2 + 1284*y - 1155*z
+        45*y^3 + 90*z^3 - 25*y - 12*z
+        2475*z^4 - 1350*y^2 + 1000*y*z - 1140*z^2 + 108
+        330*y*z^3 + 225*y^2 - 108*y*z + 360*z^2 - 125
+        55*y^2*z^2 - 18*y^2 + 60*y*z - 75*z^2 + 10
+        5*y^3*z - 540*z^4 + 300*y^2 - 225*y*z + 252*z^2 - 24
+        9*y^4 + 84*y*z^3 + 40*y^2 - 24*y*z + 72*z^2 - 25
+        495*z^5 - 9*y^3 - 270*y^2*z + 200*y*z^2 - 246*z^3 + 5*y + 24*z
+        165*y*z^4 - 575*y^2*z - 384*y*z^2 + 180*z^3 - 642*y + 515*z
+        y^4*z - 9*y*z^4 + 15*y^3 - 390*y^2*z - 180*y*z^2 + 18*z^3 - 365*y + 321*z
+        2*x - 110*y^2*z - 55*y*z^2 - 102*y + 90*z
+        x*z^2 + 55*y*z^4 + 382*y^2*z + 147*y*z^2 + 60*z^3 + 321*y - 310*z
+        x*y^2 + x + 220*y^2*z + 103*y*z^2 + 206*y - 186*z
+        ]
+    @test groebner_basis(I, eliminate=1, intersect=false) == H_full
+    @test eliminate(I, 1) == H_full[1:10]
     R, (x,y,z) = polynomial_ring(QQ,["x","y","z"], internal_ordering=:degrevlex)
     I = AlgebraicSolving.Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
     G = eliminate(I, 2)
@@ -69,6 +138,18 @@ using Distributed
         -x*w + y*z
     ]
     @test G == H
+    H_full = MPolyRingElem[
+        y*z - x*w
+        d*z - w
+        d*x - y
+        b + c*x - z
+        a*c - x
+    ]
+    for drl in 0:1
+        J = AlgebraicSolving.Ideal([x - a*c, y - a*c*d, z - a*c^2 - b, w - a*c^2*d - b*d])
+        @test groebner_basis(J, eliminate=4, intersect=false, elim_drl=drl) == H_full
+        @test eliminate(J, 4, elim_drl=drl) == H
+    end
 
 		# issue 113
 		R, (u1,u2,u3,u4,u5,u6,u7,u8,u9,l1,l2,l3,l4,l5,l6,l7,l8,l9,l10,l11,l12,l13,l14,l15,l16,l17,l18,x1,x2) = polynomial_ring(QQ, [:u1, :u2, :u3, :u4, :u5, :u6, :u7, :u8, :u9, :l1, :l2, :l3, :l4, :l5, :l6, :l7, :l8, :l9, :l10, :l11, :l12, :l13, :l14, :l15, :l16, :l17, :l18, :x1, :x2])
@@ -108,6 +189,30 @@ using Distributed
         R(1)
     ]
     @test G == H
+end
+
+@testset "Algorithms -> Lex Gröbner bases" begin
+    # expected bases from msolve -x 2
+    R, (x,y,z) = polynomial_ring(QQ, ["x","y","z"])
+    I = Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
+    H = [84*z^4-40*z^3+z^2+z,
+         7*y+210*z^3-79*z^2+3*z,
+         7*x-420*z^3+158*z^2+8*z-7]
+    @test groebner_basis(I, lex=true) == H
+    # dimension and degree come with the lex basis, the DRL basis is not touched
+    @test I.dim == 0
+    @test I.deg == 4
+    @test !haskey(I.gb, 0)
+
+    R, (x,y,z) = polynomial_ring(GF(101), ["x","y","z"])
+    I = Ideal([x+2*y+2*z-1, x^2+2*y^2+2*z^2-x, 2*x*y+2*y*z-y])
+    H = [z^4+38*z^3+95*z^2+95*z,
+         y+30*z^3+32*z^2+87*z,
+         x+41*z^3+37*z^2+30*z+100]
+    @test groebner_basis(I, lex=true) == H
+
+    # only zero-dimensional ideals
+    @test_throws ErrorException groebner_basis(Ideal([x-y]), lex=true)
 end
 
 @testset "Algorithms -> Gröbner bases (array interface)" begin
@@ -235,6 +340,16 @@ end
     @test lms == lms_test
     I = AlgebraicSolving.Ideal([zero(R)])
     @test isempty(leading_monomials(I))
+
+    # over ZZ: the leading terms of the reduced strong basis, as printed by
+    # msolve -g 1 (output_files/quadrics3-zz.g1.res in msolve)
+    R, (x,y,z) = polynomial_ring(ZZ,["x","y","z"], internal_ordering=:degrevlex)
+    I = AlgebraicSolving.Ideal([6*x^2 + 4*y*z - 3, 10*x*y - 15*z^2 + 2, 9*y^2 + 12*x*z - 5])
+    lts_test = MPolyRingElem[9*y^2, 10*x*y, 6*x^2, 55*y*z^2, 165*x*z^2, y^2*z, x*y^2,
+                             2*x^2*y, 2*x^3, 165*z^4, 5*x*y*z^2, 3*x^2*z^2, x^2*y*z^2, x^3*z^2]
+    @test leading_monomials(I) == lts_test
+    # the second call reads the basis cached by the first one
+    @test haskey(I.gb, 0) && leading_monomials(I) == lts_test
 end
 
 @testset "Algorithms -> Sig Gröbner bases" begin

@@ -20,9 +20,11 @@ Pages = ["solvers.md"]
 AlgebraicSolving allows to compute solutions of polynomial systems
 with input generators over the rationals.  In addition, the
 computation of rational parametrizations of solution sets is
-implemented for polynomial systems with input generators over finite
-fields of order $p$ where $p$ is a prime number $<2^{31}$, over the
-rationals and over fraction fields of polynomial rings.
+implemented for polynomial systems with input generators over prime
+fields of characteristic $p$ with $2^{15} \leq p < 1515531528$, over the
+rationals and over fraction fields of polynomial rings. The real
+solutions can also be computed from a given rational parametrization
+over the rationals.
 
 The underlying engine is provided by msolve.
 
@@ -56,6 +58,15 @@ The underlying engine is provided by msolve.
         la_option::Int=2,
         info_level::Int=0,
         precision::Int=32
+        )
+
+    real_solutions(
+        rp::RationalParametrization{QQPolyRingElem};
+        nr_thrds::Int=1,
+        info_level::Int=0,
+        precision::Int=32,
+        interval::Bool=false,
+        worker_pool::Union{Nothing,AbstractWorkerPool}=nothing
         )
     rational_solutions(
         I::Ideal{T} where T <: MPolyRingElem;

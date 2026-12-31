@@ -174,7 +174,7 @@ function curve_graph(I::Ideal{P}, args...; generic::Union{ZZRingElem, Int64} = 0
         if C isa AbstractVector
             C_param =  [ isnothing(lfs) ? rational_parametrization(c) : param_use_lfs(c, u_lfs, new_RS[end-1]) for c in C ]
         elseif C isa AbstractDict
-            C_param = Dict( k => isnothing(lfs) ? rational_parametrization(c) : param_use_lfs(c, u_lfs, new_RS[end-1]) for (k, c) in C_param)
+            C_param = Dict( k => isnothing(lfs) ? rational_parametrization(c) : param_use_lfs(c, u_lfs, new_RS[end-1]) for (k, c) in C)
         else
            error("Control points C must be a Vector or Dict of Ideals.")
         end
@@ -204,14 +204,16 @@ curve_graph(p::CurveRationalParametrization; kwargs...) =
                         Dict{Int, Vector{typeof(p.elim)}}(); kwargs...)
 
 # Case 2: C is a Vector of Parametrizations
-curve_graph(p::CurveRationalParametrization, C::Vector{RationalParametrization}; kwargs...) =
+# (<: and the typed Dict: RationalParametrization has a type parameter, an empty
+# C or a Vector{RationalParametrization{QQPolyRingElem}} must work too)
+curve_graph(p::CurveRationalParametrization, C::Vector{<:RationalParametrization}; kwargs...) =
     _compute_graph_core(p.elim, length(p.param) > 0 ? p.param[end] : zero(parent(p.elim)),
-                        Dict( i => prepare_param(c, p.elim)  for (i,c) in enumerate(C)); kwargs...)
+                        Dict{Int, Vector{typeof(p.elim)}}( i => prepare_param(c, p.elim)  for (i,c) in enumerate(C)); kwargs...)
 
 # Case 3: C is a Dictionary of Parametrizations
-curve_graph(p::CurveRationalParametrization, C::Dict{Int, RationalParametrization}; kwargs...) =
+curve_graph(p::CurveRationalParametrization, C::Dict{Int, <:RationalParametrization}; kwargs...) =
      _compute_graph_core(p.elim, length(p.param) > 0 ? p.param[end] : zero(parent(p.elim)),
-                        Dict( i => prepare_param(c, p.elim) for (i,c) in C); kwargs...)
+                        Dict{Int, Vector{typeof(p.elim)}}( i => prepare_param(c, p.elim) for (i,c) in C); kwargs...)
 
 # =========================================================================
 # CORE IMPLEMENTATION

@@ -16,4 +16,10 @@
     I = AlgebraicSolving.Ideal([R(1)])
     @test dimension(I) == -1
     @test I.dim == -1
+
+    # not over ZZ: ZZ[x,y]/(2, x^2-y) = GF(2)[x] has dimension 1, the ideal
+    # over QQ is the unit ideal
+    R, (x,y) = polynomial_ring(ZZ,["x","y"])
+    I = AlgebraicSolving.Ideal([R(2), x^2-y])
+    @test_throws ErrorException dimension(I)
 end
